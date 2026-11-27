@@ -54,12 +54,12 @@ class MealieTesseraView(HomeAssistantView):
         supplied = authorization[7:].strip() if authorization.startswith("Bearer ") else ""
         return bool(expected) and hmac.compare_digest(supplied, expected)
 
-    async def get(self, request: web.Request) -> web.Response:
+    async def get(self, request: web.Request, resource: str) -> web.Response:
         """Return recipe pages or recipe details."""
         if not self._authorized(request):
             raise web.HTTPUnauthorized(headers={"WWW-Authenticate": "Bearer"})
 
-        resource = request.match_info["resource"].strip("/")
+        resource = resource.strip("/")
         mealie_entry = self.hass.config_entries.async_get_entry(
             self.entry.data[CONF_MEALIE_ENTRY]
         )
