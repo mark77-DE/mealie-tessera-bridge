@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, is_dataclass
+from datetime import date, datetime, time
 import hmac
 import logging
 from typing import Any
@@ -22,7 +23,9 @@ _LOGGER = logging.getLogger(__name__)
 def _serialize(value: Any) -> Any:
     """Convert aiomealie response objects to JSON-safe values."""
     if is_dataclass(value):
-        return asdict(value)
+        return _serialize(asdict(value))
+    if isinstance(value, (date, datetime, time)):
+        return value.isoformat()
     if isinstance(value, list):
         return [_serialize(item) for item in value]
     if isinstance(value, tuple):
