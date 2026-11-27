@@ -1,0 +1,27 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Mealie Tessera Bridge",
+        "description": "Select the existing Mealie connection and define a separate API key for Tessera.",
+        "data": {
+          "mealie_entry": "Mealie connection",
+          "api_key": "Tessera bridge API key"
+        }
+      }
+    },
+    "abort": {
+      "mealie_not_configured": "Configure the official Mealie integration first."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Bridge settings",
+        "data": {
+          "api_key": "Tessera bridge API key"
+        }
+      }
+    }
+  }
+}
