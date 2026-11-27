@@ -22,7 +22,7 @@ All endpoints require `Authorization: Bearer YOUR_BRIDGE_API_KEY`.
 - `GET /api/mealie-tessera/recipes?page=1` — one page of five recipes.
 - `GET /api/mealie-tessera/recipe/{slug}` — full recipe data.
 
-The list response forwards Mealie's paginated result and ensures `page` and `perPage` are present.
+The list response contains `items`, `page`, and `perPage`. Page navigation is sent to Mealie's native API using the existing authenticated client.
 
 ## Security
 Expose this API only on a trusted network or behind HTTPS. Use a unique bridge key; never reuse the Mealie API token.
