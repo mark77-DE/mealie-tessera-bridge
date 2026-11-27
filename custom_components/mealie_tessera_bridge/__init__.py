@@ -8,7 +8,7 @@ import logging
 from typing import Any
 
 from aiohttp import web
-from aiomealie import MealieConnectionError, MealieNotFoundError
+from aiomealie import MealieConnectionError, MealieNotFoundError, RecipesResponse
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -76,7 +76,13 @@ class MealieTesseraView(HomeAssistantView):
                 if not 1 <= page <= 10000:
                     raise web.HTTPBadRequest(text="page must be between 1 and 10000")
 
-                result = await client.get_recipes(page=page, per_page=PAGE_SIZE)
+                # aiomealie 2.1.4 has no page argument on get_recipes().
+                # Use its authenticated client/session and Mealie's native pagination.
+                response = await client._get(
+                    "api/recipes",
+                    params={"page": page, "perPage": PAGE_SIZE},
+                )
+                result = RecipesResponse.from_json(response)
                 payload = _serialize(result)
                 if isinstance(payload, dict):
                     payload.setdefault("page", page)
