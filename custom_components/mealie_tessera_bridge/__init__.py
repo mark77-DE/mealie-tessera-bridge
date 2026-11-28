@@ -172,6 +172,17 @@ async def _async_get_recipe(client: Any, slug: str) -> dict[str, Any]:
     return result
 
 
+async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
+    """Migrate existing HTTP-bridge entries to the native-service setup."""
+    if config_entry.version == 1:
+        new_data = {CONF_MEALIE_ENTRY: config_entry.data[CONF_MEALIE_ENTRY]}
+        hass.config_entries.async_update_entry(
+            config_entry, data=new_data, version=2
+        )
+        _LOGGER.info("Migrated Mealie Tessera Bridge to native HA services")
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Register native Home Assistant response services for Tessera."""
 
