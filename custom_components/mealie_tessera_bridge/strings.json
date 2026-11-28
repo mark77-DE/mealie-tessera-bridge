@@ -10,7 +10,8 @@
       }
     },
     "abort": {
-      "mealie_not_configured": "Bitte zuerst die offizielle Mealie-Integration einrichten."
+      "mealie_not_configured": "Bitte zuerst die offizielle Mealie-Integration einrichten.",
+      "already_configured": "Die Mealie Tessera Bridge ist bereits eingerichtet."
     }
   }
 }
