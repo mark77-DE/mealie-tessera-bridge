@@ -7,6 +7,7 @@ needed by the Tessera plugin.
 
 from __future__ import annotations
 
+from dataclasses import asdict, is_dataclass
 from datetime import date, datetime, time
 import json
 import logging
@@ -33,6 +34,8 @@ _LOGGER = logging.getLogger(__name__)
 
 def _plain(value: Any) -> Any:
     """Convert Mealie models and values into plain JSON-compatible data."""
+    if is_dataclass(value) and not isinstance(value, type):
+        return _plain(asdict(value))
     if isinstance(value, (date, datetime, time)):
         return value.isoformat()
     if isinstance(value, dict):
