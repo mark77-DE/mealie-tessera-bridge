@@ -7,13 +7,12 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant import config_entries
-from homeassistant.core import callback
 
 from .const import CONF_MEALIE_ENTRY, DOMAIN
 
 
 class MealieTesseraBridgeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Configure the bridge against an existing Home Assistant Mealie entry."""
+    """Configure the bridge against one existing Home Assistant Mealie entry."""
 
     VERSION = 2
 
@@ -21,12 +20,15 @@ class MealieTesseraBridgeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
         """Select the Mealie entry already configured in Home Assistant."""
+        if self.hass.config_entries.async_entries(DOMAIN):
+            return self.async_abort(reason="already_configured")
+
         entries = self.hass.config_entries.async_entries("mealie")
         if not entries:
             return self.async_abort(reason="mealie_not_configured")
 
         if user_input is not None:
-            await self.async_set_unique_id(user_input[CONF_MEALIE_ENTRY])
+            await self.async_set_unique_id(DOMAIN)
             self._abort_if_unique_id_configured()
             return self.async_create_entry(
                 title="Mealie Tessera Bridge",
@@ -41,20 +43,3 @@ class MealieTesseraBridgeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 }),
             }),
         )
-
-    @staticmethod
-    @callback
-    def async_get_options_flow(
-        config_entry: config_entries.ConfigEntry,
-    ) -> config_entries.OptionsFlow:
-        """Return options flow."""
-        return MealieTesseraBridgeOptionsFlow()
-
-
-class MealieTesseraBridgeOptionsFlow(config_entries.OptionsFlow):
-    """No user-editable options are required for native HA services."""
-
-    async def async_step_init(
-        self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.ConfigFlowResult:
-        return self.async_create_entry(title="", data={})
