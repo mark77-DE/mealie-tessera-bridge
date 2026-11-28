@@ -5,7 +5,9 @@ Home Assistant custom integration that exposes a small, read-only HTTP API for T
 ## Features
 - Reuses the configured Mealie connection and API token from Home Assistant.
 - Uses a separate bridge API key for Tessera.
-- Lists recipes in pages of five.
+- Lists recipes in pages of five and passes through Mealie pagination metadata.
+- Supports optional Mealie search and category filters on recipe lists.
+- Returns the dynamic category list from Mealie.
 - Fetches full recipe details only when requested.
 - Read-only; no recipe changes are exposed.
 
@@ -20,9 +22,15 @@ Home Assistant custom integration that exposes a small, read-only HTTP API for T
 All endpoints require `Authorization: Bearer YOUR_BRIDGE_API_KEY`.
 
 - `GET /api/mealie-tessera/recipes?page=1` — one page of five recipes.
+- `GET /api/mealie-tessera/recipes?page=1&search=pasta` — search recipes.
+- `GET /api/mealie-tessera/recipes?page=1&category=CATEGORY_ID` — filter by category.
+- `GET /api/mealie-tessera/recipes?page=1&search=pasta&category=CATEGORY_ID` — combine search and category.
+- `GET /api/mealie-tessera/categories` — dynamic category list.
 - `GET /api/mealie-tessera/recipe/{slug}` — full recipe data.
 
-The list response contains `items`, `page`, and `perPage`. Page navigation is sent to Mealie's native API using the existing authenticated client.
+The recipe list response retains Mealie's pagination metadata (`items`, `page`, `per_page`, `total`, `total_pages`, and navigation fields where supplied by Mealie). The bridge uses Mealie's native pagination and the existing authenticated client/session.
+
+See [docs/architecture-and-api.md](docs/architecture-and-api.md) for the architecture, filter semantics, security notes and verification checklist.
 
 ## Security
-Expose this API only on a trusted network or behind HTTPS. Use a unique bridge key; never reuse the Mealie API token.
+Expose this API only on a trusted network or behind HTTPS. Use a unique bridge key; never reuse the Mealie API token. The API is read-only.
