@@ -7,4 +7,4 @@ SERVICE_GET_RECIPES = "get_recipes"
 SERVICE_GET_CATEGORIES = "get_categories"
 SERVICE_GET_RECIPE = "get_recipe"
 
-PAGE_SIZE = 5
+PAGE_SIZE = 4
