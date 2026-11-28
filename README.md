@@ -1,36 +1,39 @@
 # Mealie Tessera Bridge
 
-Home Assistant custom integration that exposes a small, read-only HTTP API for Tessera and reuses an existing Home Assistant Mealie integration entry.
+Native Home Assistant custom integration that makes an existing Home Assistant Mealie connection available to Tessera through Home Assistant response services.
+
+Tessera does **not** connect to Mealie directly. There is no Mealie URL, IP address, API token, bridge URL, bridge key, or network permission in the Tessera plugin.
 
 ## Features
-- Reuses the configured Mealie connection and API token from Home Assistant.
-- Uses a separate bridge API key for Tessera.
-- Lists recipes in pages of five and passes through Mealie pagination metadata.
-- Supports optional Mealie search and category filters on recipe lists.
-- Returns the dynamic category list from Mealie.
-- Fetches full recipe details only when requested.
-- Read-only; no recipe changes are exposed.
+
+- Reuses the configured Home Assistant Mealie connection and authenticated client.
+- Exposes read-only Home Assistant response services for Tessera.
+- Lists recipes in pages of five, retaining pagination metadata.
+- Supports search and category filters on recipe lists.
+- Returns the dynamic category list.
+- Fetches compact recipe details only when requested.
+- No separate HTTP server or bridge API key.
 
 ## Installation
+
 1. Copy `custom_components/mealie_tessera_bridge` into Home Assistant's `config/custom_components/` directory.
 2. Restart Home Assistant.
 3. Add **Mealie Tessera Bridge** under Settings → Devices & services → Add integration.
-4. Select the existing Mealie config entry and keep or replace the generated bridge key.
-5. Configure the Tessera plugin to send the key as a Bearer token.
+4. Select the existing Mealie config entry.
+5. Install the Tessera plugin. It asks Home Assistant for data through the native command channel.
 
-## API
-All endpoints require `Authorization: Bearer YOUR_BRIDGE_API_KEY`.
+## Home Assistant services
 
-- `GET /api/mealie-tessera/recipes?page=1` — one page of five recipes.
-- `GET /api/mealie-tessera/recipes?page=1&search=pasta` — search recipes.
-- `GET /api/mealie-tessera/recipes?page=1&category=CATEGORY_ID` — filter by category.
-- `GET /api/mealie-tessera/recipes?page=1&search=pasta&category=CATEGORY_ID` — combine search and category.
-- `GET /api/mealie-tessera/categories` — dynamic category list.
-- `GET /api/mealie-tessera/recipe/{slug}` — full recipe data.
+All services support response data and are read-only.
 
-The recipe list response retains Mealie's pagination metadata (`items`, `page`, `per_page`, `total`, `total_pages`, and navigation fields where supplied by Mealie). The bridge uses Mealie's native pagination and the existing authenticated client/session.
+| Service | Fields | Purpose |
+|---|---|---|
+| `mealie_tessera_bridge.get_recipes` | `page`, optional `search`, optional `category` | One page of five recipe summaries |
+| `mealie_tessera_bridge.get_categories` | none | Dynamic category list |
+| `mealie_tessera_bridge.get_recipe` | `slug` | Compact details for one recipe |
 
-See [docs/architecture-and-api.md](docs/architecture-and-api.md) for the architecture, filter semantics, security notes and verification checklist.
+The Tessera manifest declares these services under `permissions.ha_commands`. The app mediates each request through Home Assistant; the plugin has no network access to Mealie.
 
-## Security
-Expose this API only on a trusted network or behind HTTPS. Use a unique bridge key; never reuse the Mealie API token. The API is read-only.
+## Development
+
+See [docs/architecture-and-api.md](docs/architecture-and-api.md) for the data flow, response formats, limits and verification checklist.
