@@ -153,25 +153,34 @@ async def _async_get_categories(client: Any) -> dict[str, Any]:
     return {"items": items[:48]}
 
 
-async def _async_get_recipe(client: Any, slug: str) -> dict[str, Any]:
-    """Return the compact detail fields currently used by the Tessera card."""
+async def _async_get_recipe(client: Any, slug: str, chunk: int = 0) -> dict[str, Any]:
+    """Return one compact chunk of a recipe, preserving every ingredient and step."""
     if not slug or len(slug) > 160 or "/" in slug:
         raise HomeAssistantError("A valid recipe slug is required")
+    if not 0 <= chunk <= 10000:
+        raise HomeAssistantError("Recipe chunk must be between 0 and 10000")
 
     recipe = _plain(await client.get_recipe(slug))
     if not isinstance(recipe, dict):
         raise HomeAssistantError("Mealie returned an unexpected recipe")
 
-    ingredients = _get(recipe, "recipeIngredient", "recipe_ingredient", default=[]) or []
-    instructions = _get(recipe, "recipeInstructions", "recipe_instructions", default=[]) or []
+    # Mealie's current recipe detail model exposes these fields as ingredients
+    # (each with a display value) and instructions (each with a text value).
+    ingredients = _get(recipe, "ingredients", "recipeIngredient", "recipe_ingredient", default=[]) or []
+    instructions = _get(recipe, "instructions", "recipeInstructions", "recipe_instructions", default=[]) or []
+    ingredient_start = chunk * 3
+    instruction_start = chunk * 2
     result: dict[str, Any] = {
         "time": int(_get(recipe, "totalTimeSeconds", "total_time_seconds", default=0) or 0),
         "serv": float(_get(recipe, "recipeServings", "recipe_servings", default=0) or 0),
+        "more": ingredient_start + 3 < len(ingredients) or instruction_start + 2 < len(instructions),
     }
-    for index in range(6):
-        result[f"i{index}"] = _text(ingredients[index])[:48] if index < len(ingredients) else ""
     for index in range(3):
-        result[f"s{index}"] = _text(instructions[index])[:48] if index < len(instructions) else ""
+        item_index = ingredient_start + index
+        result[f"i{index}"] = _text(ingredients[item_index]) if item_index < len(ingredients) else ""
+    for index in range(2):
+        item_index = instruction_start + index
+        result[f"s{index}"] = _text(instructions[item_index]) if item_index < len(instructions) else ""
     return result
 
 
@@ -206,7 +215,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def get_recipe(call: ServiceCall) -> dict[str, Any]:
         try:
             return await _async_get_recipe(
-                _get_client(hass, entry), str(call.data.get("slug", ""))
+                _get_client(hass, entry), str(call.data.get("slug", "")), int(call.data.get("chunk", 0))
             )
         except MealieNotFoundError as err:
             raise HomeAssistantError("Recipe was not found in Mealie") from err
