@@ -78,11 +78,10 @@ Antwortfelder:
 
 - `time`: Zubereitungszeit in Sekunden
 - `serv`: Portionen
-- `i0` bis `i2`: bis zu drei vollständige Zutaten-Einträge
-- `s0` bis `s1`: bis zu zwei vollständige Zubereitungsschritte
-- `more`: `true`, wenn weitere Datenpakete existieren
+- `parts`: Liste kurzer Textfragmente mit `kind` (`i` für Zutat, `s` für Schritt), `index`, `text` und `last`
+- `more`: `true`, wenn weitere Fragmentpakete existieren
 
-Die Bridge liest Mealie-Felder `ingredients` (Text aus `display`) und `instructions` (Text aus `text`). Tessera fordert fortlaufende Datenpakete an, bis `more` den Wert `false` liefert. Dadurch gibt es keine feste Gesamtzahl von Zutaten oder Schritten und keine künstliche Kürzung der einzelnen Texte.
+Die Bridge liest Mealie-Felder `ingredients` (Text aus `display`) und `instructions` (Text aus `text`). Da Tessera einzelne Textfelder auf 48 Bytes begrenzt und Antworten insgesamt nur ungefähr 3 KB groß sein dürfen, teilt die Bridge lange Einträge an UTF-8-Zeichengrenzen in maximal 48 Byte große Fragmente. Pro Antwort werden bis zu 16 Fragmente übertragen. Das Plugin setzt die Fragmente wieder zu vollständigen Zutaten und Schritten zusammen. Die Paketgröße begrenzt nicht die Gesamtzahl der Zutaten, Schritte oder Textzeichen.
 
 ## Tessera-Berechtigungen
 
