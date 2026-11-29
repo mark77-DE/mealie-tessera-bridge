@@ -11,7 +11,8 @@ Tessera does **not** connect to Mealie directly. There is no Mealie URL, IP addr
 - Lists recipes in pages of five, retaining pagination metadata.
 - Supports search and category filters on recipe lists.
 - Returns the dynamic category list.
-- Fetches every ingredient and instruction step in compact sequential chunks when requested.
+- Fetches every ingredient and instruction step in compact sequential chunks.
+- Splits long text into UTF-8-safe fragments to respect Tessera's 48-byte text-field limit.
 - No separate HTTP server or bridge API key.
 
 ## Installation
