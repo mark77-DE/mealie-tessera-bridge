@@ -240,7 +240,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     hass.services.async_register(
         DOMAIN, SERVICE_GET_RECIPE, get_recipe,
-        schema=vol.Schema({vol.Required("slug"): str}),
+        schema=vol.Schema({
+            vol.Required("slug"): str,
+            vol.Optional("chunk", default=0): vol.All(int, vol.Range(min=0, max=10000)),
+        }),
         supports_response=response,
     )
     return True
