@@ -72,16 +72,17 @@ Die Liste wird dynamisch aus Mealie geladen; Kategorien werden nicht im Plugin f
 
 ### `mealie_tessera_bridge.get_recipe`
 
-Eingabe: `slug`.
+Eingaben: `slug` und optional `chunk` (nullbasiert, Standard 0).
 
 Antwortfelder:
 
 - `time`: Zubereitungszeit in Sekunden
 - `serv`: Portionen
-- `i0` bis `i5`: die ersten sechs Zutaten
-- `s0` bis `s2`: die ersten drei Zubereitungsschritte
+- `i0` bis `i2`: bis zu drei vollständige Zutaten-Einträge
+- `s0` bis `s1`: bis zu zwei vollständige Zubereitungsschritte
+- `more`: `true`, wenn weitere Datenpakete existieren
 
-Die kompakte Form berücksichtigt die begrenzte Antwortgröße des Tessera-Command-Kanals. Eine spätere Detailansicht kann weitere Zutaten und Schritte in separaten Abschnitten nachladen.
+Die Bridge liest Mealie-Felder `ingredients` (Text aus `display`) und `instructions` (Text aus `text`). Tessera fordert fortlaufende Datenpakete an, bis `more` den Wert `false` liefert. Dadurch gibt es keine feste Gesamtzahl von Zutaten oder Schritten und keine künstliche Kürzung der einzelnen Texte.
 
 ## Tessera-Berechtigungen
 
