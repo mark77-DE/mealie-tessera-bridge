@@ -153,8 +153,25 @@ async def _async_get_categories(client: Any) -> dict[str, Any]:
     return {"items": items[:48]}
 
 
+def _utf8_fragments(value: str, max_bytes: int = 48) -> list[str]:
+    """Split text into UTF-8-safe fragments no longer than Tessera's 48-byte field limit."""
+    encoded = value.encode("utf-8")
+    fragments: list[str] = []
+    start = 0
+    while start < len(encoded):
+        end = min(start + max_bytes, len(encoded))
+        while end < len(encoded) and end > start and (encoded[end] & 0xC0) == 0x80:
+            end -= 1
+        if end == start:
+            # A UTF-8 code point is at most four bytes, so this is defensive only.
+            end = min(start + max_bytes, len(encoded))
+        fragments.append(encoded[start:end].decode("utf-8"))
+        start = end
+    return fragments
+
+
 async def _async_get_recipe(client: Any, slug: str, chunk: int = 0) -> dict[str, Any]:
-    """Return one compact chunk of a recipe, preserving every ingredient and step."""
+    """Return a page of short text fragments within Tessera's per-field and response limits."""
     if not slug or len(slug) > 160 or "/" in slug:
         raise HomeAssistantError("A valid recipe slug is required")
     if not 0 <= chunk <= 10000:
@@ -164,24 +181,34 @@ async def _async_get_recipe(client: Any, slug: str, chunk: int = 0) -> dict[str,
     if not isinstance(recipe, dict):
         raise HomeAssistantError("Mealie returned an unexpected recipe")
 
-    # Mealie's current recipe detail model exposes these fields as ingredients
-    # (each with a display value) and instructions (each with a text value).
     ingredients = _get(recipe, "ingredients", "recipeIngredient", "recipe_ingredient", default=[]) or []
     instructions = _get(recipe, "instructions", "recipeInstructions", "recipe_instructions", default=[]) or []
-    ingredient_start = chunk * 3
-    instruction_start = chunk * 2
-    result: dict[str, Any] = {
+
+    fragments: list[dict[str, Any]] = []
+    for kind, entries in (("i", ingredients), ("s", instructions)):
+        for index, entry in enumerate(entries):
+            value = _text(entry)
+            if not value:
+                continue
+            pieces = _utf8_fragments(value)
+            for part_index, piece in enumerate(pieces):
+                fragments.append({
+                    "kind": kind,
+                    "index": index,
+                    "text": piece,
+                    "last": part_index == len(pieces) - 1,
+                })
+
+    # 16 short fragments stay comfortably below Tessera's ~3 KB answer limit.
+    page_size = 16
+    start = chunk * page_size
+    page = fragments[start:start + page_size]
+    return {
         "time": int(_get(recipe, "totalTimeSeconds", "total_time_seconds", default=0) or 0),
         "serv": float(_get(recipe, "recipeServings", "recipe_servings", default=0) or 0),
-        "more": ingredient_start + 3 < len(ingredients) or instruction_start + 2 < len(instructions),
+        "parts": page,
+        "more": start + len(page) < len(fragments),
     }
-    for index in range(3):
-        item_index = ingredient_start + index
-        result[f"i{index}"] = _text(ingredients[item_index]) if item_index < len(ingredients) else ""
-    for index in range(2):
-        item_index = instruction_start + index
-        result[f"s{index}"] = _text(instructions[item_index]) if item_index < len(instructions) else ""
-    return result
 
 
 async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
