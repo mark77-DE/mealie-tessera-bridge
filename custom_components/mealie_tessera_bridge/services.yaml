@@ -29,7 +29,7 @@ get_categories:
   description: Return the current recipe categories from Mealie.
 get_recipe:
   name: Get recipe
-  description: Return compact details for one recipe.
+  description: Return one compact chunk of a recipe; repeat with the next chunk until more is false.
   fields:
     slug:
       name: Recipe slug
@@ -37,3 +37,13 @@ get_recipe:
       required: true
       selector:
         text:
+    chunk:
+      name: Chunk
+      description: Zero-based detail chunk. Each chunk contains up to three ingredients and two instruction steps.
+      required: false
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 10000
+          mode: box
