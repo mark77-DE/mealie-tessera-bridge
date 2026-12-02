@@ -40,6 +40,24 @@ Eingaben:
 - `search`: optionaler Suchtext
 - `category`: optionale Kategorie-ID
 
+#### Tessera-Rezeptfilter über Mealie-Extras
+
+Ein Rezept wird nur dann aus der Tessera-Übersicht ausgeblendet, wenn sein API-Extra
+`show_tessera` ausdrücklich auf `false` gesetzt ist. Mealie speichert Extras je nach
+Eingabe als Textwert; daher werden sowohl der JSON-Boolean `false` als auch der
+Textwert `"false"` (ohne Beachtung der Groß-/Kleinschreibung und mit Leerzeichen-
+Normalisierung) als Ausblenden interpretiert. `true`, ein fehlender Schlüssel oder
+ein anderer Wert lassen das Rezept sichtbar. Das Rezept bleibt in Mealie und der
+Wochenplanung unverändert erhalten.
+
+Die Mealie-Rezeptlisten-Antwort enthält keine Extras. Die Bridge prüft deshalb bei
+jedem Eintrag die vollständigen Rezeptdaten über den bereits authentifizierten
+Mealie-Client. Das Ergebnis wird pro Client und Rezept zwischengespeichert. Wenn
+Mealie in der Listen-Antwort ein Änderungsdatum liefert, wird der Cache bei einer
+Rezeptänderung automatisch erneuert; falls kein Änderungsdatum verfügbar ist,
+läuft der Cache nach fünf Minuten ab. Bei einem Fehler beim Prüfen bleibt das
+Rezept sichtbar, damit ein vorübergehender Mealie-Fehler keine Rezepte versteckt.
+
 Antwort:
 
 ```json
