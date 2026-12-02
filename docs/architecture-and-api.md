@@ -48,13 +48,13 @@ Antwort:
     {"id": "recipe-slug", "name": "Rezeptname", "seconds": 1800, "servings": 4}
   ],
   "page": 1,
-  "per_page": 5,
+  "per_page": 4,
   "total": 120,
   "total_pages": 24
 }
 ```
 
-Eine Antwort enthält maximal fünf Rezepte. Tessera fragt mehrere Seiten separat ab und kann bis zu 24 Einträge auf der Auswahlseite darstellen. Filter werden bei jeder Seitenabfrage erneut übergeben.
+Eine Antwort enthält maximal vier Rezepte. Tessera fragt mehrere Seiten separat ab und kann bis zu 24 Einträge auf der Auswahlseite darstellen. Filter werden bei jeder Seitenabfrage erneut übergeben.
 
 ### `mealie_tessera_bridge.get_categories`
 
@@ -72,16 +72,17 @@ Die Liste wird dynamisch aus Mealie geladen; Kategorien werden nicht im Plugin f
 
 ### `mealie_tessera_bridge.get_recipe`
 
-Eingaben: `slug` und optional `chunk` (nullbasiert, Standard 0).
+Eingaben: `slug`, optional `chunk` (nullbasiert, Standard 0) und optional `servings` (Ziel-Portionszahl, 0,5 bis 200).
 
 Antwortfelder:
 
 - `time`: Zubereitungszeit in Sekunden
-- `serv`: Portionen
-- `parts`: Liste kurzer Textfragmente mit `kind` (`i` für Zutat, `s` für Schritt), `index`, `text` und `last`
+- `serv`: angeforderte Portionszahl
+- `base_serv`: ursprüngliche Portionszahl aus Mealie
+- `parts`: Liste kurzer Textfragmente mit `kind` (`i` Zutat, `g` Zutatenüberschrift, `s` Zubereitungsschritt, `h` Schrittüberschrift), `index`, `text` und `last`
 - `more`: `true`, wenn weitere Fragmentpakete existieren
 
-Die Bridge liest Mealie-Felder `ingredients` (Text aus `display`) und `instructions` (Text aus `text`). Da Tessera einzelne Textfelder auf 48 Bytes begrenzt und Antworten insgesamt nur ungefähr 3 KB groß sein dürfen, teilt die Bridge lange Einträge an UTF-8-Zeichengrenzen in maximal 48 Byte große Fragmente. Pro Antwort werden bis zu 16 Fragmente übertragen. Das Plugin setzt die Fragmente wieder zu vollständigen Zutaten und Schritten zusammen. Die Paketgröße begrenzt nicht die Gesamtzahl der Zutaten, Schritte oder Textzeichen.
+Die Bridge liest die strukturierten Zutaten aus Mealie. Bei Angabe von `servings` werden numerische Mengen mit `Zielportionen / Originalportionen` skaliert und mit Brüchen bzw. Dezimalzahlen formatiert. Nicht geparste oder nur teilweise erkannte Freitext-Zutaten bleiben unverändert, sofern keine verwertbare Menge plus Einheit oder Zutat vorliegt. Die gespeicherten Rezeptdaten in Mealie werden nie verändert. Zubereitungstexte werden unverändert übernommen. Da Tessera einzelne Textfelder auf 48 Bytes begrenzt und Antworten insgesamt nur ungefähr 3 KB groß sein dürfen, teilt die Bridge lange Einträge an UTF-8-Zeichengrenzen in maximal 48 Byte große Fragmente. Pro Antwort werden bis zu 16 Fragmente übertragen. Das Plugin setzt die Fragmente wieder zu vollständigen Zutaten und Schritten zusammen.
 
 ## Tessera-Berechtigungen
 
@@ -91,7 +92,7 @@ Das Plugin deklariert ausschließlich diese HA-Kommandos:
 - `call_service:mealie_tessera_bridge.get_categories`
 - `call_service:mealie_tessera_bridge.get_recipe`
 
-Es gibt keine `permissions.network`, keine Fetch-URLs und keine API-Token-Inputs. Tessera nutzt die native Home-Assistant-Verbindung der App. Die App begrenzt Command-Antworten; deshalb bleiben Rezeptlisten bei fünf Einträgen pro Aufruf und die Detailantworten kompakt.
+Es gibt keine `permissions.network`, keine Fetch-URLs und keine API-Token-Inputs. Tessera nutzt die native Home-Assistant-Verbindung der App. Die App begrenzt Command-Antworten; deshalb bleiben Rezeptlisten bei vier Einträgen pro Aufruf und die Detailantworten kompakt.
 
 ## Installation
 
