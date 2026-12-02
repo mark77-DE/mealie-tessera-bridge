@@ -3,25 +3,15 @@
     "step": {
       "user": {
         "title": "Mealie-Tessera-Bridge",
-        "description": "Wähle die vorhandene Mealie-Verbindung und lege einen separaten API-Schlüssel für Tessera fest.",
+        "description": "Verknüpfe die bereits in Home Assistant eingerichtete Mealie-Integration. Tessera verwendet anschließend ausschließlich Home-Assistant-Dienste.",
         "data": {
-          "mealie_entry": "Mealie-Verbindung",
-          "api_key": "Tessera-Bridge-API-Schlüssel"
+          "mealie_entry": "Mealie-Verbindung"
         }
       }
     },
     "abort": {
-      "mealie_not_configured": "Bitte zuerst die offizielle Mealie-Integration einrichten."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Bridge-Einstellungen",
-        "data": {
-          "api_key": "Tessera-Bridge-API-Schlüssel"
-        }
-      }
+      "mealie_not_configured": "Bitte zuerst die offizielle Mealie-Integration einrichten.",
+      "already_configured": "Die Mealie Tessera Bridge ist bereits eingerichtet."
     }
   }
 }

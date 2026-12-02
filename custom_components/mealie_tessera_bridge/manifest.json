@@ -1,10 +1,14 @@
 {
   "domain": "mealie_tessera_bridge",
   "name": "Mealie Tessera Bridge",
-  "codeowners": ["@mark77-DE"],
+  "codeowners": [
+    "@mark77-DE"
+  ],
   "config_flow": true,
-  "dependencies": ["mealie"],
+  "dependencies": [
+    "mealie"
+  ],
   "documentation": "https://github.com/mark77-DE/mealie-tessera-bridge",
   "iot_class": "local_polling",
-  "version": "0.1.0"
+  "version": "0.2.4"
 }

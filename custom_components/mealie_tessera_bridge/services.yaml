@@ -1,0 +1,59 @@
+get_recipes:
+  name: Get recipes
+  description: Return one page of recipe summaries from the linked Mealie integration.
+  fields:
+    page:
+      name: Page
+      description: Page number, starting at 1.
+      required: false
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 10000
+          mode: box
+    search:
+      name: Search
+      description: Optional recipe search text.
+      required: false
+      selector:
+        text:
+    category:
+      name: Category
+      description: Optional Mealie category ID.
+      required: false
+      selector:
+        text:
+get_categories:
+  name: Get categories
+  description: Return the current recipe categories from Mealie.
+get_recipe:
+  name: Get recipe
+  description: Return one compact recipe chunk, optionally scaled to a target serving count.
+  fields:
+    slug:
+      name: Recipe slug
+      description: Mealie recipe slug.
+      required: true
+      selector:
+        text:
+    chunk:
+      name: Chunk
+      description: Zero-based detail chunk.
+      required: false
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 10000
+          mode: box
+    servings:
+      name: Portions
+      description: Optional target serving count. Parsed ingredient quantities are scaled from the original recipe.
+      required: false
+      selector:
+        number:
+          min: 0.5
+          max: 200
+          step: 0.5
+          mode: box

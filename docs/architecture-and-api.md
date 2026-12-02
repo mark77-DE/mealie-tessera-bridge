@@ -1,110 +1,112 @@
-# Mealie Tessera Bridge – Architektur und API
+# Mealie Tessera Bridge – native Home-Assistant-Schnittstelle
 
-## Zweck
+## Ziel
 
-Diese Home-Assistant-Integration stellt Tessera eine kleine, lesende HTTP-Schnittstelle für Mealie bereit. Sie verwendet **die bereits in Home Assistant eingerichtete Mealie-Integration** und deren authentifizierten API-Client.
+Die Bridge ist eine native Home-Assistant-Custom-Integration. Tessera kommuniziert ausschließlich über den Home-Assistant-Command-Kanal mit drei freigegebenen Response-Services. Es gibt keinen eigenen HTTP-Endpunkt.
 
-Der lange Mealie-API-Token wird weder in Tessera gespeichert noch an das ESP32-Display übertragen. Tessera verwendet stattdessen einen separaten Bridge-Schlüssel.
+Tessera benötigt und kennt weder Mealie-IP/Hostname noch Mealie-URL, Mealie-API-Token oder einen separaten Bridge-Schlüssel.
 
-## Komponenten und Zuständigkeiten
+## Architektur
 
 | Komponente | Aufgabe |
 |---|---|
-| Mealie | Quelle für Rezepte, Kategorien, Suchergebnisse und vollständige Rezeptdaten |
-| Home Assistant Mealie-Integration | Hält Mealie-Serververbindung und Mealie-Token |
-| Mealie Tessera Bridge | Prüft den Bridge-Schlüssel, leitet lesende Anfragen an den vorhandenen Mealie-Client weiter und liefert JSON |
-| Tessera-App | Ruft Bridge-Endpunkte ab und bereitet kompakte Daten für das Display auf |
-| ESP32 / GUITION | Zeigt die Rezeptübersicht und nimmt Touch-Eingaben entgegen; enthält keine Mealie-Zugangsdaten |
-
-## Datenfluss
+| Mealie | Quelle für Rezepte, Kategorien, Suche und Rezeptdetails |
+| Offizielle HA-Mealie-Integration | Verwaltet Serververbindung, Authentifizierung und API-Client |
+| Mealie Tessera Bridge | Registriert lesende HA-Response-Services und bereitet kompakte Antworten auf |
+| Tessera-App | Ruft erlaubte HA-Services auf und übergibt die Antworten an das Plugin |
+| ESP32 / GUITION | Zeigt die Rezeptauswahl und Rezeptdetails |
 
 ```text
 Mealie
-  ▲  authentifizierte API-Aufrufe
-  │
-Home Assistant – Mealie-Integration
+  ▲ authentifizierte Verbindung
+Home Assistant – offizielle Mealie-Integration
+  ▲ vorhandener Client
+Mealie Tessera Bridge – HA Response Services
+  ▲ Home Assistant Command Channel (tessera::send)
+Tessera Plugin
   ▲
-  │ vorhandener Client / Token
-Mealie Tessera Bridge
-  ▲  Authorization: Bearer <Bridge-Key>
-  │
-Tessera-App / Plugin
-  ▲  kompakte, aufbereitete Daten
-GUITION-Display
+GUITION Display
 ```
 
-## Authentifizierung und Sicherheit
+## Home-Assistant-Services
 
-- Die Integration wird mit einer bestehenden Mealie-Konfiguration verknüpft.
-- Der Bridge-Schlüssel wird separat erzeugt und kann in den Optionen geändert werden.
-- Jede Bridge-Anfrage muss `Authorization: Bearer <Bridge-Key>` enthalten.
-- Der Mealie-Token bleibt ausschließlich in Home Assistant.
-- Die Schnittstelle ist read-only. Es gibt keine Endpunkte zum Erstellen, Ändern oder Löschen von Rezepten.
-- Die Bridge sollte nur im vertrauenswürdigen LAN oder über HTTPS erreichbar sein.
-- Niemals Mealie-Token, Bridge-Schlüssel oder private Zugangsdaten committen.
+Alle Services sind read-only und liefern Response-Daten zurück.
 
-## HTTP-API
+### `mealie_tessera_bridge.get_recipes`
 
-Basis: `/api/mealie-tessera`
+Eingaben:
 
-Alle Endpunkte benötigen den Bridge-Bearer-Schlüssel.
+- `page`: Seitennummer ab 1
+- `search`: optionaler Suchtext
+- `category`: optionale Kategorie-ID
 
-### Rezeptübersicht
+Antwort:
 
-`GET /api/mealie-tessera/recipes?page=1`
+```json
+{
+  "items": [
+    {"id": "recipe-slug", "name": "Rezeptname", "seconds": 1800, "servings": 4}
+  ],
+  "page": 1,
+  "per_page": 4,
+  "total": 120,
+  "total_pages": 24
+}
+```
 
-Optionale Filter:
+Eine Antwort enthält maximal vier Rezepte. Tessera fragt mehrere Seiten separat ab und kann bis zu 24 Einträge auf der Auswahlseite darstellen. Filter werden bei jeder Seitenabfrage erneut übergeben.
 
-- `search=<Suchtext>` – Mealie-Suche.
-- `category=<Kategorie-ID>` – Einschränkung auf eine Kategorie.
-- `page=<Seitennummer>` – Mealie-Seite.
+### `mealie_tessera_bridge.get_categories`
 
-Die Bridge fordert fünf Rezepte je Seite an (`PAGE_SIZE = 5`). Die Mealie-Antwort einschließlich ihrer Pagination-Metadaten wird weitergereicht. Relevante Felder:
+Keine Eingaben. Antwort:
 
-| Feld | Bedeutung |
-|---|---|
-| `items` | Rezeptzusammenfassungen dieser Seite |
-| `page` | aktuelle Mealie-Seite |
-| `per_page` / `perPage` | Seitengröße (je nach Mealie-Antwort) |
-| `total` | Anzahl der Treffer für die aktuelle Filterkombination |
-| `total_pages` | Anzahl der Seiten für die aktuelle Filterkombination |
+```json
+{
+  "items": [
+    {"id": "category-id", "name": "Kategorie"}
+  ]
+}
+```
 
-Die Tessera-Oberfläche muss die Filter bei jedem Seitenwechsel erneut mitsenden. Ein Filterwechsel setzt die Seite auf 1 zurück.
+Die Liste wird dynamisch aus Mealie geladen; Kategorien werden nicht im Plugin fest codiert.
 
-### Kategorien
+### `mealie_tessera_bridge.get_recipe`
 
-`GET /api/mealie-tessera/categories`
+Eingaben: `slug`, optional `chunk` (nullbasiert, Standard 0) und optional `servings` (Ziel-Portionszahl, 0,5 bis 200).
 
-Liefert die Kategorien aus Mealie. Die Kategorien werden nicht fest in Tessera hinterlegt, da sie sich im Mealie-Kochbuch ändern können. Tessera soll die Liste beim Öffnen bzw. Aktualisieren der Rezeptübersicht dynamisch laden.
+Antwortfelder:
 
-### Rezeptdetails
+- `time`: Zubereitungszeit in Sekunden
+- `serv`: angeforderte Portionszahl
+- `base_serv`: ursprüngliche Portionszahl aus Mealie
+- `parts`: Liste kurzer Textfragmente mit `kind` (`i` Zutat, `g` Zutatenüberschrift, `s` Zubereitungsschritt, `h` Schrittüberschrift), `index`, `text` und `last`
+- `more`: `true`, wenn weitere Fragmentpakete existieren
 
-`GET /api/mealie-tessera/recipe/{slug}`
+Die Bridge liest die strukturierten Zutaten aus Mealie. Bei Angabe von `servings` werden numerische Mengen mit `Zielportionen / Originalportionen` skaliert und mit Brüchen bzw. Dezimalzahlen formatiert. Nicht geparste oder nur teilweise erkannte Freitext-Zutaten bleiben unverändert, sofern keine verwertbare Menge plus Einheit oder Zutat vorliegt. Die gespeicherten Rezeptdaten in Mealie werden nie verändert. Zubereitungstexte werden unverändert übernommen. Da Tessera einzelne Textfelder auf 48 Bytes begrenzt und Antworten insgesamt nur ungefähr 3 KB groß sein dürfen, teilt die Bridge lange Einträge an UTF-8-Zeichengrenzen in maximal 48 Byte große Fragmente. Pro Antwort werden bis zu 16 Fragmente übertragen. Das Plugin setzt die Fragmente wieder zu vollständigen Zutaten und Schritten zusammen.
 
-Liefert ein einzelnes vollständiges Rezept. Details werden erst geladen, wenn ein Benutzer ein Rezept auswählt. Die strukturierten Zutatenfelder (z. B. Menge, Einheit und Lebensmittel) müssen erhalten bleiben; `display` ist zusätzlich für die reine Textdarstellung geeignet.
+## Tessera-Berechtigungen
 
-## Filter- und Paging-Verhalten
+Das Plugin deklariert ausschließlich diese HA-Kommandos:
 
-- Standardansicht: alle Rezepte, alphabetisch nach Namen.
-- Kategorien: dynamische Liste aus Mealie; Einzelauswahl mit Eintrag **Alle Rezepte**.
-- Suche und Kategorie dürfen kombiniert werden.
-- Seitenwechsel behält Suche und Kategorie bei.
-- Kategorie- oder Suchänderung setzt die Pagination auf Seite 1 zurück.
-- Jede Seite liefert maximal fünf Rezepte an Tessera. Die Oberfläche kann mehrere Antworten sammeln, soll aber nicht ungefragt die gesamte Mealie-Datenbank laden.
+- `call_service:mealie_tessera_bridge.get_recipes`
+- `call_service:mealie_tessera_bridge.get_categories`
+- `call_service:mealie_tessera_bridge.get_recipe`
 
-## Fehlerverhalten
+Es gibt keine `permissions.network`, keine Fetch-URLs und keine API-Token-Inputs. Tessera nutzt die native Home-Assistant-Verbindung der App. Die App begrenzt Command-Antworten; deshalb bleiben Rezeptlisten bei vier Einträgen pro Aufruf und die Detailantworten kompakt.
 
-| HTTP-Status | Bedeutung |
-|---|---|
-| 200 | Anfrage erfolgreich |
-| 400 | Ungültiger Parameter |
-| 401 | Bridge-Schlüssel fehlt oder ist falsch |
-| 404 | Unbekannter Endpunkt oder Rezept nicht gefunden |
-| 502 | Mealie-Anfrage fehlgeschlagen |
-| 503 | Verknüpfte Mealie-Integration nicht verfügbar |
+## Installation
 
-## Entwicklungs- und Verifikationshinweise
+1. `custom_components/mealie_tessera_bridge` nach `config/custom_components/` kopieren.
+2. Home Assistant neu starten.
+3. **Mealie Tessera Bridge** unter Einstellungen → Geräte & Dienste hinzufügen.
+4. Die vorhandene Mealie-Integration auswählen.
+5. Im Tessera-Plugin keine Serveradresse oder Zugangsdaten eintragen.
 
-Die Bridge verwendet interne Methoden des von Home Assistant eingesetzten `aiomealie`-Clients, weil die dortige Komfortmethode `get_recipes()` keine Seitennummer entgegennimmt. Damit wird dieselbe authentifizierte Session weiterverwendet.
+## Fehlerbehandlung und Tests
 
-Vor einem Release sind die Kategorien-Route und die Filterparameter gegen die konkret installierte Mealie-Version zu testen. Die lokale API-Dokumentation unter `https://<mealie-host>/docs` ist dafür maßgeblich. Falls die installierte Version abweichende Routen oder Parameter verwendet, muss die Bridge angepasst werden; Tessera soll keine Mealie-spezifischen API-Details kennen.
+- Nicht verfügbare Mealie-Verbindung: HA-Service meldet einen Fehler.
+- Ungültige Seitennummer oder fehlender Rezept-Slug: HA-Service meldet einen Fehler.
+- Unbekannter Rezept-Slug: HA-Service meldet „Recipe was not found“.
+- Die Services sind ausschließlich lesend.
+
+Vor einem Release sind die verwendeten `aiomealie`-Clientmethoden, die Mealie-Kategorienroute, Filterparameter sowie die Response-Formate gegen die installierte Home-Assistant-/Mealie-Version zu testen. Zusätzlich muss das Tessera-Preview mit echten Serviceantworten geprüft werden.
