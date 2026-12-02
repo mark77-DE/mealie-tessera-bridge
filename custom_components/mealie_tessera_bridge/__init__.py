@@ -7,12 +7,14 @@ needed by the Tessera plugin.
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import asdict, is_dataclass
 from datetime import date, datetime, time
 from fractions import Fraction
 import math
 import json
 import logging
+from time import monotonic
 from typing import Any
 
 from aiomealie import MealieConnectionError, MealieNotFoundError
@@ -185,8 +187,74 @@ async def _async_get_json(client: Any, path: str, params: dict[str, Any]) -> dic
     return payload
 
 
+# Cache recipe visibility by client and slug. Mealie's RecipeSummary omits extras.
+_VISIBILITY_CACHE: dict[tuple[int, str], tuple[str | None, bool, float]] = {}
+_VISIBILITY_CACHE_TTL = 300.0
+
+
+def _show_in_tessera(extras: Any) -> bool:
+    """Hide a recipe only when extras.show_tessera is explicitly false."""
+    if not isinstance(extras, dict) or "show_tessera" not in extras:
+        return True
+    value = extras.get("show_tessera")
+    if value is False:
+        return False
+    return not (
+        isinstance(value, str) and value.strip().casefold() == "false"
+    )
+
+
+async def _async_show_in_tessera(
+    client: Any,
+    slug: str,
+    updated_at: str | None,
+    semaphore: asyncio.Semaphore,
+) -> bool:
+    """Read and cache a recipe's Tessera visibility flag."""
+    key = (id(client), slug)
+    now = monotonic()
+    cached = _VISIBILITY_CACHE.get(key)
+    if cached is not None:
+        cached_updated_at, cached_visible, checked_at = cached
+        if updated_at is not None and cached_updated_at == updated_at:
+            return cached_visible
+        if updated_at is None and now - checked_at < _VISIBILITY_CACHE_TTL:
+            return cached_visible
+
+    async with semaphore:
+        # Another concurrent request may have populated the cache while we waited.
+        cached = _VISIBILITY_CACHE.get(key)
+        now = monotonic()
+        if cached is not None:
+            cached_updated_at, cached_visible, checked_at = cached
+            if updated_at is not None and cached_updated_at == updated_at:
+                return cached_visible
+            if updated_at is None and now - checked_at < _VISIBILITY_CACHE_TTL:
+                return cached_visible
+
+        try:
+            recipe = _plain(await client.get_recipe(slug))
+            extras = recipe.get("extras", {}) if isinstance(recipe, dict) else {}
+            visible = _show_in_tessera(extras)
+        except Exception as err:  # Keep recipes visible if the flag cannot be checked.
+            _LOGGER.warning(
+                "Could not check show_tessera for recipe %s; keeping it visible: %s",
+                slug,
+                err,
+            )
+            return True
+
+        _VISIBILITY_CACHE[key] = (updated_at, visible, monotonic())
+        if len(_VISIBILITY_CACHE) > 2000:
+            cutoff = monotonic() - 3600.0
+            for cached_key, cached_value in list(_VISIBILITY_CACHE.items()):
+                if cached_value[2] < cutoff:
+                    _VISIBILITY_CACHE.pop(cached_key, None)
+        return visible
+
+
 async def _async_get_recipes(client: Any, call: ServiceCall) -> dict[str, Any]:
-    """Return one compact page of recipe summaries."""
+    """Return one page of recipe summaries, omitting recipes marked for hiding."""
     page = int(call.data.get("page", 1))
     if not 1 <= page <= 10000:
         raise HomeAssistantError("Page must be between 1 and 10000")
@@ -205,7 +273,7 @@ async def _async_get_recipes(client: Any, call: ServiceCall) -> dict[str, Any]:
         params["categories"] = category[:100]
 
     payload = await _async_get_json(client, "api/recipes", params)
-    summaries = []
+    candidates: list[tuple[dict[str, Any], str, str | None]] = []
     for raw_item in payload.get("items", []):
         item = _plain(raw_item)
         if not isinstance(item, dict):
@@ -214,13 +282,42 @@ async def _async_get_recipes(client: Any, call: ServiceCall) -> dict[str, Any]:
         name = _get(item, "name", "recipe_name", default="")
         if not slug or not name:
             continue
+        updated_at = _get(
+            item, "dateUpdated", "date_updated", "updatedAt", "updated_at"
+        )
+        candidates.append((item, str(slug), str(updated_at) if updated_at else None))
+
+    semaphore = asyncio.Semaphore(4)
+
+    async def is_visible(candidate: tuple[dict[str, Any], str, str | None]) -> bool:
+        item, slug, updated_at = candidate
+        # Some Mealie versions or compatible clients may include extras in summaries.
+        if "extras" in item:
+            return _show_in_tessera(item.get("extras"))
+        return await _async_show_in_tessera(client, slug, updated_at, semaphore)
+
+    visibility = await asyncio.gather(*(is_visible(item) for item in candidates))
+    summaries = []
+    hidden_count = 0
+    for (item, slug, _), visible in zip(candidates, visibility):
+        if not visible:
+            hidden_count += 1
+            continue
         summaries.append({
-            "id": str(slug),
-            "name": str(name),
+            "id": slug,
+            "name": str(_get(item, "name", "recipe_name", default="")),
             "seconds": int(_get(item, "totalTimeSeconds", "total_time_seconds", default=0) or 0),
             "servings": float(_get(item, "recipeServings", "recipe_servings", default=0) or 0),
         })
 
+    if hidden_count:
+        _LOGGER.debug(
+            "Filtered %s recipe(s) from Tessera page %s using extras.show_tessera",
+            hidden_count,
+            page,
+        )
+
+    # Mealie's total remains the source-library count and therefore includes hidden recipes.
     return {
         "items": summaries,
         "page": int(_get(payload, "page", default=page) or page),
