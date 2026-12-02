@@ -107,6 +107,8 @@ def _ingredient_display(entry: Any, factor: float) -> str:
     unit = _get(entry, "unit")
     food = _get(entry, "food")
     note = _text(_get(entry, "note"))
+    if not unit and not food:
+        return _text(entry) or _text(_get(entry, "originalText", "original_text"))
 
     unit_name = ""
     if isinstance(unit, dict):
