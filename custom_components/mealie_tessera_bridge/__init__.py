@@ -133,7 +133,8 @@ def _ingredient_display(entry: Any, factor: float) -> str:
     elif isinstance(food, str):
         food_name = food.strip()
 
-    parts = [_format_quantity(scaled_quantity, bool(_get(unit, "fraction", default=True)))]
+    use_fraction = bool(_get(unit, "fraction", default=True)) if isinstance(unit, dict) else True
+    parts = [_format_quantity(scaled_quantity, use_fraction)]
     if unit_name:
         parts.append(unit_name)
     if food_name:
@@ -264,7 +265,9 @@ def _utf8_fragments(value: str, max_bytes: int = 48) -> list[str]:
     return fragments
 
 
-async def _async_get_recipe(client: Any, slug: str, chunk: int = 0, servings: float | None = None) -> dict[str, Any]:
+async def _async_get_recipe(
+    client: Any, slug: str, chunk: int = 0, servings: float | None = None
+) -> dict[str, Any]:
     """Return a page of short text fragments within Tessera's per-field and response limits."""
     if not slug or len(slug) > 160 or "/" in slug:
         raise HomeAssistantError("A valid recipe slug is required")
