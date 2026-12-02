@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from dataclasses import asdict, is_dataclass
 from datetime import date, datetime, time
+from fractions import Fraction
+import math
 import json
 import logging
 from typing import Any
@@ -67,6 +69,98 @@ def _text(value: Any) -> str:
     if isinstance(value, dict):
         value = _get(value, "display", "text", "name", default="")
     return str(value or "").strip()
+
+
+
+
+def _format_quantity(value: float, fraction: bool = True) -> str:
+    """Format a scaled quantity as a readable fraction or compact decimal."""
+    rounded = round(value, 3)
+    if fraction:
+        exact = Fraction(rounded).limit_denominator(32)
+        if abs(float(exact) - rounded) < 0.005:
+            whole, numerator = divmod(exact.numerator, exact.denominator)
+            if numerator == 0:
+                return str(whole)
+            fraction_text = f"{numerator}/{exact.denominator}"
+            return f"{whole} {fraction_text}" if whole else fraction_text
+    return f"{rounded:.3f}".rstrip("0").rstrip(".")
+
+
+def _ingredient_display(entry: Any, factor: float) -> str:
+    """Return one ingredient line, scaling only a structured numeric quantity."""
+    if not isinstance(entry, dict):
+        return _text(entry)
+
+    quantity = _get(entry, "quantity")
+    try:
+        original_quantity = float(quantity)
+    except (TypeError, ValueError):
+        return _text(entry) or _text(_get(entry, "originalText", "original_text"))
+
+    if not math.isfinite(original_quantity) or original_quantity <= 0 or factor <= 0:
+        return _text(entry) or _text(_get(entry, "originalText", "original_text"))
+    if abs(factor - 1.0) < 0.0001:
+        return _text(entry) or _text(_get(entry, "originalText", "original_text"))
+
+    scaled_quantity = round(original_quantity * factor, 3)
+    unit = _get(entry, "unit")
+    food = _get(entry, "food")
+    note = _text(_get(entry, "note"))
+
+    unit_name = ""
+    if isinstance(unit, dict):
+        use_abbreviation = bool(_get(unit, "useAbbreviation", "use_abbreviation", default=False))
+        if use_abbreviation:
+            if scaled_quantity > 1:
+                unit_name = _text(_get(unit, "pluralAbbreviation", "plural_abbreviation"))
+            if not unit_name:
+                unit_name = _text(_get(unit, "abbreviation"))
+        if not unit_name:
+            if scaled_quantity > 1:
+                unit_name = _text(_get(unit, "pluralName", "plural_name"))
+            if not unit_name:
+                unit_name = _text(_get(unit, "name"))
+    elif isinstance(unit, str):
+        unit_name = unit.strip()
+
+    food_name = ""
+    if isinstance(food, dict):
+        if scaled_quantity > 1 and not unit_name:
+            food_name = _text(_get(food, "pluralName", "plural_name"))
+        if not food_name:
+            food_name = _text(_get(food, "name"))
+    elif isinstance(food, str):
+        food_name = food.strip()
+
+    parts = [_format_quantity(scaled_quantity, bool(_get(unit, "fraction", default=True)))]
+    if unit_name:
+        parts.append(unit_name)
+    if food_name:
+        parts.append(food_name)
+    if note:
+        parts.append(note)
+
+    # Keep an original free-text ingredient intact if Mealie supplied no usable parsed fields.
+    if len(parts) == 1 and not unit_name and not food_name and not note:
+        return _text(entry) or _text(_get(entry, "originalText", "original_text"))
+    return " ".join(part for part in parts if part).strip()
+
+
+def _append_fragments(
+    fragments: list[dict[str, Any]], kind: str, index: int, value: str
+) -> None:
+    """Append one text entry as UTF-8-safe Tessera fragments."""
+    if not value:
+        return
+    pieces = _utf8_fragments(value)
+    for part_index, piece in enumerate(pieces):
+        fragments.append({
+            "kind": kind,
+            "index": index,
+            "text": piece,
+            "last": part_index == len(pieces) - 1,
+        })
 
 
 def _get_client(hass: HomeAssistant, entry: ConfigEntry) -> Any:
@@ -170,7 +264,7 @@ def _utf8_fragments(value: str, max_bytes: int = 48) -> list[str]:
     return fragments
 
 
-async def _async_get_recipe(client: Any, slug: str, chunk: int = 0) -> dict[str, Any]:
+async def _async_get_recipe(client: Any, slug: str, chunk: int = 0, servings: float | None = None) -> dict[str, Any]:
     """Return a page of short text fragments within Tessera's per-field and response limits."""
     if not slug or len(slug) > 160 or "/" in slug:
         raise HomeAssistantError("A valid recipe slug is required")
@@ -184,20 +278,26 @@ async def _async_get_recipe(client: Any, slug: str, chunk: int = 0) -> dict[str,
     ingredients = _get(recipe, "ingredients", "recipeIngredient", "recipe_ingredient", default=[]) or []
     instructions = _get(recipe, "instructions", "recipeInstructions", "recipe_instructions", default=[]) or []
 
+    base_servings = float(_get(recipe, "recipeServings", "recipe_servings", default=0) or 0)
+    selected_servings = float(servings) if servings is not None and base_servings > 0 else base_servings
+    factor = selected_servings / base_servings if base_servings > 0 else 1.0
+
     fragments: list[dict[str, Any]] = []
-    for kind, entries in (("i", ingredients), ("s", instructions)):
-        for index, entry in enumerate(entries):
-            value = _text(entry)
-            if not value:
-                continue
-            pieces = _utf8_fragments(value)
-            for part_index, piece in enumerate(pieces):
-                fragments.append({
-                    "kind": kind,
-                    "index": index,
-                    "text": piece,
-                    "last": part_index == len(pieces) - 1,
-                })
+    for index, entry in enumerate(ingredients):
+        title = _text(_get(entry, "title")) if isinstance(entry, dict) else ""
+        if title:
+            _append_fragments(fragments, "g", index, title)
+        value = _ingredient_display(entry, factor)
+        if value:
+            _append_fragments(fragments, "i", index, value)
+
+    for index, entry in enumerate(instructions):
+        title = _text(_get(entry, "title")) if isinstance(entry, dict) else ""
+        if title:
+            _append_fragments(fragments, "h", index, title)
+        value = _text(entry)
+        if value:
+            _append_fragments(fragments, "s", index, value)
 
     # 16 short fragments stay comfortably below Tessera's ~3 KB answer limit.
     page_size = 16
@@ -205,7 +305,8 @@ async def _async_get_recipe(client: Any, slug: str, chunk: int = 0) -> dict[str,
     page = fragments[start:start + page_size]
     return {
         "time": int(_get(recipe, "totalTimeSeconds", "total_time_seconds", default=0) or 0),
-        "serv": float(_get(recipe, "recipeServings", "recipe_servings", default=0) or 0),
+        "serv": selected_servings,
+        "base_serv": base_servings,
         "parts": page,
         "more": start + len(page) < len(fragments),
     }
@@ -241,8 +342,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     async def get_recipe(call: ServiceCall) -> dict[str, Any]:
         try:
+            requested_servings = call.data.get("servings")
             return await _async_get_recipe(
-                _get_client(hass, entry), str(call.data.get("slug", "")), int(call.data.get("chunk", 0))
+                _get_client(hass, entry),
+                str(call.data.get("slug", "")),
+                int(call.data.get("chunk", 0)),
+                float(requested_servings) if requested_servings is not None else None,
             )
         except MealieNotFoundError as err:
             raise HomeAssistantError("Recipe was not found in Mealie") from err
@@ -270,6 +375,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         schema=vol.Schema({
             vol.Required("slug"): str,
             vol.Optional("chunk", default=0): vol.All(int, vol.Range(min=0, max=10000)),
+            vol.Optional("servings"): vol.All(float, vol.Range(min=0.5, max=200)),
         }),
         supports_response=response,
     )
