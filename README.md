@@ -8,10 +8,12 @@ Tessera does **not** connect to Mealie directly. There is no Mealie URL, IP addr
 
 - Reuses the configured Home Assistant Mealie connection and authenticated client.
 - Exposes read-only Home Assistant response services for Tessera.
-- Lists recipes in pages of five, retaining pagination metadata.
+- Lists recipes in pages of four, retaining pagination metadata.
 - Supports search and category filters on recipe lists.
 - Returns the dynamic category list.
 - Fetches every ingredient and instruction step in compact sequential chunks.
+- Recalculates parsed ingredient quantities for a requested serving count without modifying the saved Mealie recipe.
+- Leaves ingredients without a usable parsed quantity and unit or food as their original text.
 - Splits long text into UTF-8-safe fragments to respect Tessera's 48-byte text-field limit.
 - No separate HTTP server or bridge API key.
 
@@ -29,9 +31,9 @@ All services support response data and are read-only.
 
 | Service | Fields | Purpose |
 |---|---|---|
-| `mealie_tessera_bridge.get_recipes` | `page`, optional `search`, optional `category` | One page of five recipe summaries |
+| `mealie_tessera_bridge.get_recipes` | `page`, optional `search`, optional `category` | One page of four recipe summaries |
 | `mealie_tessera_bridge.get_categories` | none | Dynamic category list |
-| `mealie_tessera_bridge.get_recipe` | `slug` | Compact details for one recipe |
+| `mealie_tessera_bridge.get_recipe` | `slug`, optional `chunk`, optional `servings` | Compact details for one recipe, optionally scaled to the requested servings |
 
 The Tessera manifest declares these services under `permissions.ha_commands`. The app mediates each request through Home Assistant; the plugin has no network access to Mealie.
 
