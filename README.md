@@ -12,6 +12,7 @@ Tessera does **not** connect to Mealie directly. There is no Mealie URL, IP addr
 - Lists recipes in pages of four, retaining pagination metadata.
 - Supports search and category filters on recipe lists.
 - Supports multiple excluded category names; filtering happens before pagination and total counts are calculated from the filtered list.
+- Validates the optional exclusion field as a list (including an empty default list), so normal recipe requests remain unaffected when no exclusions are configured.
 - Returns the dynamic category list.
 - Fetches every ingredient and instruction step in compact sequential chunks.
 - Recalculates parsed ingredient quantities for a requested serving count without modifying the saved Mealie recipe.
