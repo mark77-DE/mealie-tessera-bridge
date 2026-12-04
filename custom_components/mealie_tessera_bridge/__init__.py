@@ -539,31 +539,142 @@ def _excluded_names(data: Any) -> list[str]:
     return [str(name) for name in (data or []) if str(name).strip()]
 
 
+_CATEGORY_LIST_CACHE: dict[tuple[int, tuple[str, ...]], tuple[float, dict[str, Any]]] = {}
+_CATEGORY_LIST_CACHE_TTL = 30.0
+
+
 async def _async_get_categories(
     client: Any,
     excluded_categories: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Return a compact, dynamic list of recipe categories without excluded ones."""
-    # Same casefold comparison as the recipe filter, so both always agree.
-    excluded = {name.strip().casefold() for name in excluded_categories or [] if name.strip()}
+    """Return categories that are not excluded and contain a visible recipe."""
+    excluded = tuple(sorted({
+        name.strip().casefold()
+        for name in excluded_categories or []
+        if name.strip()
+    }))
+    cache_key = (id(client), excluded)
+    cached = _CATEGORY_LIST_CACHE.get(cache_key)
+    if cached is not None and monotonic() - cached[0] < _CATEGORY_LIST_CACHE_TTL:
+        return cached[1]
+
     payload = await _async_get_json(
         client,
         "api/organizers/categories",
-        {"page": 1, "perPage": -1, "orderBy": "name"},
+        {"page": 1, "perPage": 100, "orderBy": "name"},
     )
+    raw_categories = payload.get("items", [])
+    if not isinstance(raw_categories, list):
+        raise HomeAssistantError("Mealie returned an unexpected category response")
+
+    # Build the set from recipes, not category counters: only recipes that survive
+    # both the configured category exclusion and show_tessera visibility count.
+    recipe_params = {
+        "page": 1,
+        "perPage": 100,
+        "orderBy": "name",
+        "orderDirection": "asc",
+    }
+    recipe_payload = await _async_get_json(client, "api/recipes", recipe_params)
+    raw_recipes = list(recipe_payload.get("items", []))
+    expected_total = int(_get(recipe_payload, "total", default=len(raw_recipes)) or len(raw_recipes))
+    reported_pages = int(
+        _get(recipe_payload, "total_pages", "totalPages", default=0) or 0
+    )
+    actual_per_page = int(
+        _get(recipe_payload, "per_page", "perPage", default=100) or 100
+    )
+    if actual_per_page <= 0:
+        actual_per_page = 100
+
+    page_number = 2
+    while page_number <= 10000:
+        if reported_pages > 0 and page_number > reported_pages:
+            break
+        if reported_pages <= 0 and expected_total > 0 and len(raw_recipes) >= expected_total:
+            break
+        page_params = dict(recipe_params)
+        page_params["page"] = page_number
+        page_params["perPage"] = actual_per_page
+        page_data = await _async_get_json(client, "api/recipes", page_params)
+        page_items = page_data.get("items", [])
+        if not page_items:
+            break
+        raw_recipes.extend(page_items)
+        page_number += 1
+
+    candidates: list[tuple[str, str | None, set[str], bool | None]] = []
+    for raw_recipe in raw_recipes:
+        recipe = _plain(raw_recipe)
+        if not isinstance(recipe, dict):
+            continue
+        slug = str(_get(recipe, "slug", "id", default="") or "")
+        if not slug:
+            continue
+        raw_recipe_categories = _get(
+            recipe, "recipeCategory", "recipe_category", default=[]
+        ) or []
+        names = {
+            _text(_get(_plain(category), "name", default="")).casefold()
+            for category in raw_recipe_categories
+            if isinstance(_plain(category), dict)
+        }
+        names.discard("")
+        if not names or not excluded_set_is_disjoint(names, excluded):
+            continue
+        updated_at = _get(
+            recipe, "dateUpdated", "date_updated", "updatedAt", "updated_at"
+        )
+        visible = (
+            _show_in_tessera(recipe.get("extras"))
+            if "extras" in recipe
+            else None
+        )
+        candidates.append((slug, str(updated_at) if updated_at else None, names, visible))
+
+    semaphore = asyncio.Semaphore(4)
+
+    async def is_visible(candidate: tuple[str, str | None, set[str], bool | None]) -> bool:
+        slug, updated_at, _, visible = candidate
+        if visible is not None:
+            return visible
+        return await _async_show_in_tessera(client, slug, updated_at, semaphore)
+
+    visibility = await asyncio.gather(*(is_visible(candidate) for candidate in candidates))
+    visible_category_names: set[str] = set()
+    for (_, _, names, _), visible in zip(candidates, visibility):
+        if visible:
+            visible_category_names.update(names)
+
     items = []
-    raw_items = payload.get("items", payload if isinstance(payload, list) else [])
-    for raw_item in raw_items:
-        item = _plain(raw_item)
-        if not isinstance(item, dict):
+    for raw_category in raw_categories:
+        category = _plain(raw_category)
+        if not isinstance(category, dict):
             continue
-        category_id = _get(item, "id", "slug", default="")
-        name = _get(item, "name", default="")
-        if _text(name).casefold() in excluded:
-            continue
-        if category_id and name:
+        category_id = _get(category, "id", "slug", default="")
+        name = _get(category, "name", default="")
+        normalized_name = _text(name).casefold()
+        if (
+            category_id
+            and name
+            and normalized_name
+            and normalized_name not in excluded
+            and normalized_name in visible_category_names
+        ):
             items.append({"id": str(category_id), "name": str(name)[:48]})
-    return {"items": items[:48]}
+
+    result = {"items": items[:48]}
+    _CATEGORY_LIST_CACHE[cache_key] = (monotonic(), result)
+    if len(_CATEGORY_LIST_CACHE) > 32:
+        oldest = sorted(_CATEGORY_LIST_CACHE.items(), key=lambda entry: entry[1][0])
+        for old_key, _ in oldest[:-24]:
+            _CATEGORY_LIST_CACHE.pop(old_key, None)
+    return result
+
+
+def excluded_set_is_disjoint(names: set[str], excluded: tuple[str, ...]) -> bool:
+    """Return whether a recipe has no category in the exclusion list."""
+    return not any(name in excluded for name in names)
 
 
 def _utf8_fragments(value: str, max_bytes: int = 48) -> list[str]:
