@@ -256,7 +256,7 @@ async def _async_show_in_tessera(
         return visible
 
 
-async def _async_get_recipes(client: Any, call: ServiceCall) -> dict[str, Any]:
+async def _async_get_recipes_unfiltered(client: Any, call: ServiceCall) -> dict[str, Any]:
     """Return one page of recipe summaries, omitting recipes marked for hiding."""
     page = int(call.data.get("page", 1))
     if not 1 <= page <= 10000:
@@ -328,6 +328,154 @@ async def _async_get_recipes(client: Any, call: ServiceCall) -> dict[str, Any]:
         "total": int(_get(payload, "total", default=0) or 0),
         "total_pages": int(_get(payload, "total_pages", "totalPages", default=0) or 0),
     }
+
+
+# Cache the complete, category-filtered recipe list briefly. Tessera requests several
+# four-recipe pages in parallel; the lock prevents each request from rescanning Mealie.
+_RECIPE_LIST_CACHE: dict[tuple[int, str, str, tuple[str, ...]], tuple[float, list[dict[str, Any]]]] = {}
+_RECIPE_LIST_LOCKS: dict[tuple[int, str, str, tuple[str, ...]], asyncio.Lock] = {}
+_RECIPE_LIST_CACHE_TTL = 30.0
+
+
+async def _async_get_recipes_excluding(
+    client: Any,
+    call: ServiceCall,
+    excluded_categories: list[str],
+) -> dict[str, Any]:
+    """Filter categories before paging so Tessera gets full pages and accurate totals."""
+    page = int(call.data.get("page", 1))
+    if not 1 <= page <= 10000:
+        raise HomeAssistantError("Page must be between 1 and 10000")
+
+    search = str(call.data.get("search", "")).strip()[:100]
+    category = str(call.data.get("category", "")).strip()[:100]
+    excluded = tuple(sorted({name.strip().casefold() for name in excluded_categories if name.strip()}))
+    cache_key = (id(client), search, category, excluded)
+
+    cached = _RECIPE_LIST_CACHE.get(cache_key)
+    if cached is not None and monotonic() - cached[0] < _RECIPE_LIST_CACHE_TTL:
+        summaries = cached[1]
+    else:
+        lock = _RECIPE_LIST_LOCKS.setdefault(cache_key, asyncio.Lock())
+        async with lock:
+            cached = _RECIPE_LIST_CACHE.get(cache_key)
+            if cached is not None and monotonic() - cached[0] < _RECIPE_LIST_CACHE_TTL:
+                summaries = cached[1]
+            else:
+                params: dict[str, Any] = {
+                    "page": 1,
+                    "perPage": -1,
+                    "orderBy": "name",
+                    "orderDirection": "asc",
+                }
+                if search:
+                    params["search"] = search
+                if category:
+                    params["categories"] = category
+
+                payload = await _async_get_json(client, "api/recipes", params)
+                raw_items = payload.get("items", [])
+                expected_total = int(_get(payload, "total", default=len(raw_items)) or len(raw_items))
+
+                # Mealie normally honours perPage=-1. If a compatible server caps it,
+                # repeat the request with its reported page size and collect every page.
+                if expected_total > len(raw_items):
+                    per_page = int(_get(payload, "per_page", "perPage", default=0) or 0)
+                    if per_page <= 0:
+                        per_page = 100
+                    raw_items = []
+                    list_params = dict(params)
+                    list_params["perPage"] = per_page
+                    page_number = 1
+                    while len(raw_items) < expected_total and page_number <= 10000:
+                        list_params["page"] = page_number
+                        page_payload = await _async_get_json(client, "api/recipes", list_params)
+                        page_items = page_payload.get("items", [])
+                        if not page_items:
+                            break
+                        raw_items.extend(page_items)
+                        page_number += 1
+
+                candidates: list[tuple[dict[str, Any], str, str | None]] = []
+                for raw_item in raw_items:
+                    item = _plain(raw_item)
+                    if not isinstance(item, dict):
+                        continue
+                    slug = _get(item, "slug", "id", default="")
+                    name = _get(item, "name", "recipe_name", default="")
+                    if not slug or not name:
+                        continue
+
+                    recipe_categories = _get(item, "recipeCategory", "recipe_category", default=[]) or []
+                    category_names = {
+                        _text(_get(_plain(raw_category), "name", default="")).casefold()
+                        for raw_category in recipe_categories
+                        if isinstance(_plain(raw_category), dict)
+                    }
+                    if excluded.intersection(category_names):
+                        continue
+
+                    updated_at = _get(
+                        item, "dateUpdated", "date_updated", "updatedAt", "updated_at"
+                    )
+                    candidates.append((item, str(slug), str(updated_at) if updated_at else None))
+
+                semaphore = asyncio.Semaphore(4)
+
+                async def is_visible(candidate: tuple[dict[str, Any], str, str | None]) -> bool:
+                    item, slug, updated_at = candidate
+                    if "extras" in item:
+                        return _show_in_tessera(item.get("extras"))
+                    return await _async_show_in_tessera(client, slug, updated_at, semaphore)
+
+                visibility = await asyncio.gather(*(is_visible(item) for item in candidates))
+                summaries = []
+                for (item, slug, _), visible in zip(candidates, visibility):
+                    if not visible:
+                        continue
+                    summaries.append({
+                        "id": slug,
+                        "name": str(_get(item, "name", "recipe_name", default="")),
+                        "seconds": int(_get(item, "totalTimeSeconds", "total_time_seconds", default=0) or 0),
+                        "servings": float(_get(item, "recipeServings", "recipe_servings", default=0) or 0),
+                    })
+
+                _RECIPE_LIST_CACHE[cache_key] = (monotonic(), summaries)
+                # Keep this small cache bounded if many searches are used.
+                if len(_RECIPE_LIST_CACHE) > 32:
+                    oldest = sorted(_RECIPE_LIST_CACHE.items(), key=lambda entry: entry[1][0])
+                    for old_key, _ in oldest[:-24]:
+                        _RECIPE_LIST_CACHE.pop(old_key, None)
+                        _RECIPE_LIST_LOCKS.pop(old_key, None)
+
+    start = (page - 1) * PAGE_SIZE
+    total = len(summaries)
+    total_pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
+    _LOGGER.debug(
+        "Applied Tessera category exclusions %s: %s visible recipes, page %s/%s",
+        excluded,
+        total,
+        page,
+        total_pages,
+    )
+    return {
+        "items": summaries[start:start + PAGE_SIZE],
+        "page": page,
+        "per_page": PAGE_SIZE,
+        "total": total,
+        "total_pages": total_pages,
+    }
+
+
+async def _async_get_recipes(client: Any, call: ServiceCall) -> dict[str, Any]:
+    """Use the efficient Mealie page path unless a negative category filter is active."""
+    excluded = call.data.get("exclude_categories", [])
+    if isinstance(excluded, str):
+        excluded = [excluded]
+    excluded_names = [str(name) for name in excluded if str(name).strip()]
+    if excluded_names:
+        return await _async_get_recipes_excluding(client, call, excluded_names)
+    return await _async_get_recipes_unfiltered(client, call)
 
 
 async def _async_get_categories(client: Any) -> dict[str, Any]:
@@ -467,6 +615,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             vol.Optional("page", default=1): vol.All(int, vol.Range(min=1, max=10000)),
             vol.Optional("search", default=""): str,
             vol.Optional("category", default=""): str,
+            vol.Optional("exclude_categories", default=[]): vol.All([str], vol.Length(max=16)),
         }),
         supports_response=response,
     )
