@@ -18,6 +18,7 @@ from time import monotonic
 from typing import Any
 
 from aiomealie import MealieConnectionError, MealieNotFoundError
+from homeassistant.const import Platform
 import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry
@@ -34,6 +35,8 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+PLATFORMS = (Platform.SWITCH,)
 
 
 def _plain(value: Any) -> Any:
@@ -481,11 +484,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         }),
         supports_response=response,
     )
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unregister the services when the integration is unloaded."""
+    """Unload platforms and unregister services."""
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
     for service in (SERVICE_GET_RECIPES, SERVICE_GET_CATEGORIES, SERVICE_GET_RECIPE):
         hass.services.async_remove(DOMAIN, service)
     return True
