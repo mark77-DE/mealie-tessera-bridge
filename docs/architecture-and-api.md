@@ -106,7 +106,17 @@ Die Bridge liest die strukturierten Zutaten aus Mealie. Bei Angabe von `servings
 
 Die Bridge legt eine echte Home-Assistant-Switch-Entität mit dem Namen **Kochmodus** an. Ihr Zustand wird in Home Assistant verwaltet und über `RestoreEntity` nach einem Neustart wiederhergestellt (Standard bei erstmaliger Einrichtung: AUS). Tessera kann den Zustand über die Switch-Domain lesen und mit `switch.turn_on` bzw. `switch.turn_off` ändern. Home-Assistant-Automationen können dieselbe Entität verwenden, etwa zum automatischen Ausschalten nach einer Stunde oder zu einer festen Uhrzeit.
 
-Damit der Schalter in der Rezept-Detailansicht erscheint, im Tessera-Editor beim Mealie-Rezeptbrowser-Tile die Entität **Kochmodus** als zugehörige Switch-Entität auswählen. Änderungen aus Home Assistant werden an Tessera zurückgemeldet; Tessera hält keinen unabhängigen lokalen Zustand.
+Damit der Schalter in der Rezept-Detailansicht funktioniert, muss die Entität explizit dem Plugin-Tile zugeordnet werden. Dass der Schalter unter dem Bridge-Gerät in Home Assistant → Einstellungen → Geräte & Dienste → Mealie Tessera Bridge → Steuerung sichtbar ist, reicht allein nicht aus.
+
+1. In der Tessera-App den Layout-Editor öffnen.
+2. Das Tile **Mealie Recipe Browser** bearbeiten.
+3. Im Feld **Entity** die Bridge-Entität **Kochmodus** auswählen. Der Plugin-Manifest-Eintrag `domains: [switch]` stellt dafür den Switch-Entity-Picker bereit.
+4. Layout speichern und mit dem Display synchronisieren.
+5. Ein Rezept öffnen. Der Status muss **AUS** oder **EIN** anzeigen. **HA fehlt** bedeutet, dass beim Plugin kein gültiger Switch-Zustand angekommen ist.
+
+Der konkrete Entity-ID-Text wird von Home Assistant aus dem Config-Entry erzeugt und kann installationsabhängig sein. Deshalb im Picker anhand des Namens **Kochmodus** auswählen und keine feste Entity-ID voraussetzen.
+
+Wenn die Entität zugewiesen ist, liest Tessera deren Zustand. Eine Änderung durch eine HA-Automation wird über die Entity-Aktualisierung an das Plugin weitergereicht. Ein Tap auf den Toggle ruft `switch.turn_on` bzw. `switch.turn_off` für genau diese Entität auf. Der lokale UI-Zustand wird nicht unabhängig gespeichert.
 
 ## Tessera-Berechtigungen
 
