@@ -481,17 +481,26 @@ async def _async_get_recipes_excluding(
 
 async def _async_get_recipes(client: Any, call: ServiceCall) -> dict[str, Any]:
     """Use the efficient Mealie page path unless a negative category filter is active."""
-    excluded = call.data.get("exclude_categories", [])
-    if isinstance(excluded, str):
-        excluded = [excluded]
-    excluded_names = [str(name) for name in excluded if str(name).strip()]
+    excluded_names = _excluded_names(call.data.get("exclude_categories", []))
     if excluded_names:
         return await _async_get_recipes_excluding(client, call, excluded_names)
     return await _async_get_recipes_unfiltered(client, call)
 
 
-async def _async_get_categories(client: Any) -> dict[str, Any]:
-    """Return a compact, dynamic list of recipe categories."""
+def _excluded_names(data: Any) -> list[str]:
+    """Return the non-empty category names from an exclude_categories value."""
+    if isinstance(data, str):
+        data = [data]
+    return [str(name) for name in (data or []) if str(name).strip()]
+
+
+async def _async_get_categories(
+    client: Any,
+    excluded_categories: list[str] | None = None,
+) -> dict[str, Any]:
+    """Return a compact, dynamic list of recipe categories without excluded ones."""
+    # Same casefold comparison as the recipe filter, so both always agree.
+    excluded = {name.strip().casefold() for name in excluded_categories or [] if name.strip()}
     payload = await _async_get_json(
         client,
         "api/organizers/categories",
@@ -505,6 +514,8 @@ async def _async_get_categories(client: Any) -> dict[str, Any]:
             continue
         category_id = _get(item, "id", "slug", default="")
         name = _get(item, "name", default="")
+        if _text(name).casefold() in excluded:
+            continue
         if category_id and name:
             items.append({"id": str(category_id), "name": str(name)[:48]})
     return {"items": items[:48]}
@@ -598,9 +609,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             _LOGGER.warning("Mealie recipe request failed: %s", err)
             raise HomeAssistantError("Could not retrieve recipes from Mealie") from err
 
-    async def get_categories(_: ServiceCall) -> dict[str, Any]:
+    async def get_categories(call: ServiceCall) -> dict[str, Any]:
         try:
-            return await _async_get_categories(_get_client(hass, entry))
+            return await _async_get_categories(
+                _get_client(hass, entry),
+                _excluded_names(call.data.get("exclude_categories", [])),
+            )
         except (MealieConnectionError, MealieNotFoundError) as err:
             _LOGGER.warning("Mealie category request failed: %s", err)
             raise HomeAssistantError("Could not retrieve categories from Mealie") from err
@@ -633,7 +647,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     hass.services.async_register(
         DOMAIN, SERVICE_GET_CATEGORIES, get_categories,
-        schema=vol.Schema({}),
+        schema=vol.Schema({
+            vol.Optional("exclude_categories", default=[]): vol.All(list, vol.Length(max=16)),
+        }),
         supports_response=response,
     )
     hass.services.async_register(

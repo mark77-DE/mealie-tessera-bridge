@@ -93,7 +93,7 @@ Eine Antwort enthält maximal vier Rezepte. Tessera fragt mehrere Seiten separat
 
 ### `mealie_tessera_bridge.get_categories`
 
-Keine Eingaben. Antwort:
+Eingabe: optional `exclude_categories` (Liste von Kategorienamen, max. 16; Groß-/Kleinschreibung wird ignoriert). Diese Kategorien fehlen in der Antwort. Antwort:
 
 ```json
 {
