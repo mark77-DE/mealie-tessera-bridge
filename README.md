@@ -32,6 +32,8 @@ The three recipe services support response data and are read-only. The integrati
 
 - **Kochmodus**: persistent on/off state, restored after a Home Assistant restart and controllable from Tessera or automations.
 
+The switch alone does **not** start a timer, suppress the screensaver, prevent navigation, or return the display to the recipe view. Without a Home Assistant automation it is only a persistent switch that you can turn on and off manually. To trigger automatic behavior, create the corresponding automation and use this switch as its trigger/condition.
+
 Select this switch as the entity of the Mealie Recipe Browser tile in Tessera. This lets the recipe detail card follow Home Assistant state changes and toggle the switch.
 
 ### Assign the Kochmodus entity in Tessera
