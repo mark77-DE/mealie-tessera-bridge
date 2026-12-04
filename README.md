@@ -1,6 +1,6 @@
 # Mealie Tessera Bridge
 
-Native Home Assistant custom integration that makes an existing Home Assistant Mealie connection available to Tessera through Home Assistant response services.
+Native Home Assistant custom integration that makes an existing Home Assistant Mealie connection available to Tessera through response services and provides a Home Assistant Kochmodus switch.
 
 Tessera does **not** connect to Mealie directly. There is no Mealie URL, IP address, API token, bridge URL, bridge key, or network permission in the Tessera plugin.
 
@@ -8,6 +8,7 @@ Tessera does **not** connect to Mealie directly. There is no Mealie URL, IP addr
 
 - Reuses the configured Home Assistant Mealie connection and authenticated client.
 - Exposes read-only Home Assistant response services for Tessera.
+- Provides a persistent `Kochmodus` switch that Tessera and Home Assistant automations can control.
 - Lists recipes in pages of four, retaining pagination metadata.
 - Supports search and category filters on recipe lists.
 - Returns the dynamic category list.
@@ -27,7 +28,11 @@ Tessera does **not** connect to Mealie directly. There is no Mealie URL, IP addr
 
 ## Home Assistant services
 
-All services support response data and are read-only.
+The three recipe services support response data and are read-only. The integration also creates a switch entity:
+
+- **Kochmodus**: persistent on/off state, restored after a Home Assistant restart and controllable from Tessera or automations.
+
+Select this switch as the entity of the Mealie Recipe Browser tile in Tessera. This lets the recipe detail card follow Home Assistant state changes and toggle the switch.
 
 | Service | Fields | Purpose |
 |---|---|---|
