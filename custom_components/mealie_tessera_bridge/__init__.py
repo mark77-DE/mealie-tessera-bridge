@@ -350,6 +350,7 @@ async def _async_get_recipes_excluding(
     search = str(call.data.get("search", "")).strip()[:100]
     category = str(call.data.get("category", "")).strip()[:100]
     excluded = tuple(sorted({name.strip().casefold() for name in excluded_categories if name.strip()}))
+    excluded_set = frozenset(excluded)
     cache_key = (id(client), search, category, excluded)
 
     cached = _RECIPE_LIST_CACHE.get(cache_key)
@@ -423,7 +424,7 @@ async def _async_get_recipes_excluding(
                         for raw_category in recipe_categories
                         if isinstance(_plain(raw_category), dict)
                     }
-                    if excluded.intersection(category_names):
+                    if not excluded_set.isdisjoint(category_names):
                         continue
 
                     updated_at = _get(
