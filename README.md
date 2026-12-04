@@ -63,7 +63,7 @@ If the entity is selected but the display still says **HA fehlt**, check that th
 | Service | Fields | Purpose |
 |---|---|---|
 | `mealie_tessera_bridge.get_recipes` | `page`, optional `search`, optional `category`, optional `exclude_categories` (list of names) | One page of four recipe summaries; exclusions are applied before pagination |
-| `mealie_tessera_bridge.get_categories` | none | Dynamic category list |
+| `mealie_tessera_bridge.get_categories` | optional `exclude_categories` (list of names) | Dynamic category list without the excluded categories |
 | `mealie_tessera_bridge.get_recipe` | `slug`, optional `chunk`, optional `servings` | Compact details for one recipe, optionally scaled to the requested servings |
 
 The Tessera manifest declares these services under `permissions.ha_commands`. The app mediates each request through Home Assistant; the plugin has no network access to Mealie.

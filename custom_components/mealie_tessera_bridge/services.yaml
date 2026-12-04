@@ -33,6 +33,13 @@ get_recipes:
 get_categories:
   name: Get categories
   description: Return the current recipe categories from Mealie.
+  fields:
+    exclude_categories:
+      name: Excluded categories
+      description: Optional list of category names to leave out of the list.
+      required: false
+      selector:
+        object:
 get_recipe:
   name: Get recipe
   description: Return one compact recipe chunk, optionally scaled to a target serving count.
