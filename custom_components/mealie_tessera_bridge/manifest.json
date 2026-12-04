@@ -10,5 +10,5 @@
   ],
   "documentation": "https://github.com/mark77-DE/mealie-tessera-bridge",
   "iot_class": "local_polling",
-  "version": "0.2.11"
+  "version": "0.2.12"
 }
