@@ -39,6 +39,23 @@ Eingaben:
 - `page`: Seitennummer ab 1
 - `search`: optionaler Suchtext
 - `category`: optionale Kategorie-ID
+- `exclude_categories`: optionale Liste von Kategorienamen, die vollständig ausgeschlossen werden sollen
+
+#### Ausschluss von Kategorien
+
+Das Plugin kann über die Tile-Option `exclude_categories` bis zu 16 Kategorienamen übergeben.
+Der Abgleich erfolgt ohne Beachtung der Groß-/Kleinschreibung gegen die Kategorien
+(`recipeCategory`) der Mealie-Rezeptlisten-Antwort. Ein Rezept wird ausgeschlossen,
+sobald mindestens eine seiner Kategorien in der Ausschlussliste steht.
+
+Bei aktivem Ausschluss lädt die Bridge die Rezept-Kurzdatensätze vollständig,
+wendet zuerst den optionalen Such- und Kategorie-Filter sowie anschließend die
+Ausschlussliste an und berechnet erst danach Seitenzahl und Gesamtzahl. So bleiben
+die von Tessera angeforderten Vierer-Seiten vollständig und die Gesamtzahl bezieht
+sich auf die tatsächlich sichtbaren Rezepte. Die vollständige gefilterte Liste wird
+für 30 Sekunden zwischengespeichert, damit die parallelen Seitenabfragen von Tessera
+nicht jedes Mal erneut die gesamte Mealie-Liste abrufen. Ohne Ausschlussliste bleibt
+der bisherige direkte Seitenabruf erhalten.
 
 #### Tessera-Rezeptfilter über Mealie-Extras
 
