@@ -93,7 +93,7 @@ Eine Antwort enthält maximal vier Rezepte. Tessera fragt mehrere Seiten separat
 
 ### `mealie_tessera_bridge.get_categories`
 
-Eingabe: optional `exclude_categories` (Liste von Kategorienamen, max. 16; Groß-/Kleinschreibung wird ignoriert). Diese Kategorien fehlen in der Antwort. Antwort:
+Eingabe: optional `exclude_categories` (Liste von Kategorienamen, max. 16; Groß-/Kleinschreibung wird ignoriert). Die Bridge nimmt nur Kategorien auf, denen mindestens ein Rezept zugeordnet ist, das nach Anwendung des Negativfilters und der Tessera-Sichtbarkeitsregel (`extras.show_tessera`) sichtbar bleibt. Kategorien ohne ein solches Rezept werden ebenfalls ausgeblendet. Die Rezeptdaten werden dafür vollständig seitenweise geprüft; Kategorieantworten werden 30 Sekunden zwischengespeichert. Antwort:
 
 ```json
 {
