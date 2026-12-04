@@ -2,7 +2,7 @@
 
 ## Ziel
 
-Die Bridge ist eine native Home-Assistant-Custom-Integration. Tessera kommuniziert ausschließlich über den Home-Assistant-Command-Kanal mit drei freigegebenen Response-Services. Es gibt keinen eigenen HTTP-Endpunkt.
+Die Bridge ist eine native Home-Assistant-Custom-Integration. Tessera kommuniziert über den Home-Assistant-Command-Kanal mit drei freigegebenen Response-Services. Zusätzlich stellt die Integration eine persistente Switch-Entität `Kochmodus` bereit. Es gibt keinen eigenen HTTP-Endpunkt.
 
 Tessera benötigt und kennt weder Mealie-IP/Hostname noch Mealie-URL, Mealie-API-Token oder einen separaten Bridge-Schlüssel.
 
@@ -12,7 +12,7 @@ Tessera benötigt und kennt weder Mealie-IP/Hostname noch Mealie-URL, Mealie-API
 |---|---|
 | Mealie | Quelle für Rezepte, Kategorien, Suche und Rezeptdetails |
 | Offizielle HA-Mealie-Integration | Verwaltet Serververbindung, Authentifizierung und API-Client |
-| Mealie Tessera Bridge | Registriert lesende HA-Response-Services und bereitet kompakte Antworten auf |
+| Mealie Tessera Bridge | Registriert lesende HA-Response-Services, stellt den HA-Schalter `Kochmodus` bereit und bereitet kompakte Antworten auf |
 | Tessera-App | Ruft erlaubte HA-Services auf und übergibt die Antworten an das Plugin |
 | ESP32 / GUITION | Zeigt die Rezeptauswahl und Rezeptdetails |
 
@@ -30,7 +30,7 @@ GUITION Display
 
 ## Home-Assistant-Services
 
-Alle Services sind read-only und liefern Response-Daten zurück.
+Die drei Rezept-Services sind read-only und liefern Response-Daten zurück. Zusätzlich stellt die Integration die Switch-Entität `Kochmodus` bereit.
 
 ### `mealie_tessera_bridge.get_recipes`
 
@@ -102,6 +102,12 @@ Antwortfelder:
 
 Die Bridge liest die strukturierten Zutaten aus Mealie. Bei Angabe von `servings` werden numerische Mengen mit `Zielportionen / Originalportionen` skaliert und mit Brüchen bzw. Dezimalzahlen formatiert. Nicht geparste oder nur teilweise erkannte Freitext-Zutaten bleiben unverändert, sofern keine verwertbare Menge plus Einheit oder Zutat vorliegt. Die gespeicherten Rezeptdaten in Mealie werden nie verändert. Zubereitungstexte werden unverändert übernommen. Da Tessera einzelne Textfelder auf 48 Bytes begrenzt und Antworten insgesamt nur ungefähr 3 KB groß sein dürfen, teilt die Bridge lange Einträge an UTF-8-Zeichengrenzen in maximal 48 Byte große Fragmente. Pro Antwort werden bis zu 16 Fragmente übertragen. Das Plugin setzt die Fragmente wieder zu vollständigen Zutaten und Schritten zusammen.
 
+## Kochmodus-Schalter
+
+Die Bridge legt eine echte Home-Assistant-Switch-Entität mit dem Namen **Kochmodus** an. Ihr Zustand wird in Home Assistant verwaltet und über `RestoreEntity` nach einem Neustart wiederhergestellt (Standard bei erstmaliger Einrichtung: AUS). Tessera kann den Zustand über die Switch-Domain lesen und mit `switch.turn_on` bzw. `switch.turn_off` ändern. Home-Assistant-Automationen können dieselbe Entität verwenden, etwa zum automatischen Ausschalten nach einer Stunde oder zu einer festen Uhrzeit.
+
+Damit der Schalter in der Rezept-Detailansicht erscheint, im Tessera-Editor beim Mealie-Rezeptbrowser-Tile die Entität **Kochmodus** als zugehörige Switch-Entität auswählen. Änderungen aus Home Assistant werden an Tessera zurückgemeldet; Tessera hält keinen unabhängigen lokalen Zustand.
+
 ## Tessera-Berechtigungen
 
 Das Plugin deklariert ausschließlich diese HA-Kommandos:
@@ -109,6 +115,8 @@ Das Plugin deklariert ausschließlich diese HA-Kommandos:
 - `call_service:mealie_tessera_bridge.get_recipes`
 - `call_service:mealie_tessera_bridge.get_categories`
 - `call_service:mealie_tessera_bridge.get_recipe`
+- `switch.turn_on` und `switch.turn_off` für den Kochmodus
+- Lesezugriff auf die ausgewählte Switch-Entität
 
 Es gibt keine `permissions.network`, keine Fetch-URLs und keine API-Token-Inputs. Tessera nutzt die native Home-Assistant-Verbindung der App. Die App begrenzt Command-Antworten; deshalb bleiben Rezeptlisten bei vier Einträgen pro Aufruf und die Detailantworten kompakt.
 
