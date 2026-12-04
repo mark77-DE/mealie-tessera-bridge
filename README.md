@@ -11,6 +11,7 @@ Tessera does **not** connect to Mealie directly. There is no Mealie URL, IP addr
 - Provides a persistent `Kochmodus` switch that Tessera and Home Assistant automations can control.
 - Lists recipes in pages of four, retaining pagination metadata.
 - Supports search and category filters on recipe lists.
+- Supports multiple excluded category names; filtering happens before pagination and total counts are calculated from the filtered list.
 - Returns the dynamic category list.
 - Fetches every ingredient and instruction step in compact sequential chunks.
 - Recalculates parsed ingredient quantities for a requested serving count without modifying the saved Mealie recipe.
@@ -60,7 +61,7 @@ If the entity is selected but the display still says **HA fehlt**, check that th
 
 | Service | Fields | Purpose |
 |---|---|---|
-| `mealie_tessera_bridge.get_recipes` | `page`, optional `search`, optional `category` | One page of four recipe summaries |
+| `mealie_tessera_bridge.get_recipes` | `page`, optional `search`, optional `category`, optional `exclude_categories` (list of names) | One page of four recipe summaries; exclusions are applied before pagination |
 | `mealie_tessera_bridge.get_categories` | none | Dynamic category list |
 | `mealie_tessera_bridge.get_recipe` | `slug`, optional `chunk`, optional `servings` | Compact details for one recipe, optionally scaled to the requested servings |
 
