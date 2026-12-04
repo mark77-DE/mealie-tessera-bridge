@@ -13,6 +13,7 @@ from datetime import date, datetime, time
 from fractions import Fraction
 import math
 import json
+import re
 import logging
 from time import monotonic
 from typing import Any
@@ -74,6 +75,44 @@ def _text(value: Any) -> str:
     if isinstance(value, dict):
         value = _get(value, "display", "text", "name", default="")
     return str(value or "").strip()
+
+
+def _duration_seconds(mapping: dict[str, Any], *names: str) -> int:
+    """Read a duration in seconds, accepting Mealie's numeric and ISO-8601 forms."""
+    value = _get(mapping, *names)
+    if value is None:
+        return 0
+    if isinstance(value, (int, float)):
+        return max(0, int(value))
+    raw = str(value).strip()
+    if not raw:
+        return 0
+    try:
+        return max(0, int(float(raw)))
+    except ValueError:
+        pass
+    # Mealie commonly serializes durations as ISO-8601, e.g. PT45M or P2DT3H.
+    match = re.fullmatch(
+        r"P(?:(\d+(?:\.\d+)?)D)?(?:T(?:(\d+(?:\.\d+)?)H)?"
+        r"(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?",
+        raw,
+        flags=re.IGNORECASE,
+    )
+    if match:
+        days, hours, minutes, seconds = (float(part or 0) for part in match.groups())
+        return max(0, int(days * 86400 + hours * 3600 + minutes * 60 + seconds))
+    clock = re.fullmatch(r"(\d+):(\d{2}):(\d{2})", raw)
+    if clock:
+        hours, minutes, seconds = (int(part) for part in clock.groups())
+        return hours * 3600 + minutes * 60 + seconds
+    return 0
+
+
+def _prep_seconds(item: dict[str, Any]) -> int:
+    """Extract Mealie preparation time, with fallback for ISO duration fields."""
+    return _duration_seconds(
+        item, "prepTimeSeconds", "prep_time_seconds", "prepTime", "prep_time"
+    )
 
 
 
@@ -309,7 +348,10 @@ async def _async_get_recipes_unfiltered(client: Any, call: ServiceCall) -> dict[
         summaries.append({
             "id": slug,
             "name": str(_get(item, "name", "recipe_name", default="")),
-            "seconds": int(_get(item, "totalTimeSeconds", "total_time_seconds", default=0) or 0),
+            "prep_seconds": _prep_seconds(item),
+            "seconds": _duration_seconds(
+                item, "totalTimeSeconds", "total_time_seconds", "totalTime", "total_time"
+            ),
             "servings": float(_get(item, "recipeServings", "recipe_servings", default=0) or 0),
         })
 
@@ -448,7 +490,10 @@ async def _async_get_recipes_excluding(
                     summaries.append({
                         "id": slug,
                         "name": str(_get(item, "name", "recipe_name", default="")),
-                        "seconds": int(_get(item, "totalTimeSeconds", "total_time_seconds", default=0) or 0),
+                        "prep_seconds": _prep_seconds(item),
+                        "seconds": _duration_seconds(
+                            item, "totalTimeSeconds", "total_time_seconds", "totalTime", "total_time"
+                        ),
                         "servings": float(_get(item, "recipeServings", "recipe_servings", default=0) or 0),
                     })
 
