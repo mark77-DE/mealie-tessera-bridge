@@ -362,9 +362,13 @@ async def _async_get_recipes_excluding(
             if cached is not None and monotonic() - cached[0] < _RECIPE_LIST_CACHE_TTL:
                 summaries = cached[1]
             else:
+                # Use ordinary Mealie pagination instead of perPage=-1. Some
+                # Mealie versions reject -1 with a validation error, which used to
+                # make the complete Tessera list fail whenever exclusions were active.
+                per_page = 100
                 params: dict[str, Any] = {
                     "page": 1,
-                    "perPage": -1,
+                    "perPage": per_page,
                     "orderBy": "name",
                     "orderDirection": "asc",
                 }
@@ -374,27 +378,34 @@ async def _async_get_recipes_excluding(
                     params["categories"] = category
 
                 payload = await _async_get_json(client, "api/recipes", params)
-                raw_items = payload.get("items", [])
+                raw_items = list(payload.get("items", []))
                 expected_total = int(_get(payload, "total", default=len(raw_items)) or len(raw_items))
+                reported_pages = int(
+                    _get(payload, "total_pages", "totalPages", default=0) or 0
+                )
+                actual_per_page = int(
+                    _get(payload, "per_page", "perPage", default=per_page) or per_page
+                )
+                if actual_per_page <= 0:
+                    actual_per_page = per_page
 
-                # Mealie normally honours perPage=-1. If a compatible server caps it,
-                # repeat the request with its reported page size and collect every page.
-                if expected_total > len(raw_items):
-                    per_page = int(_get(payload, "per_page", "perPage", default=0) or 0)
-                    if per_page <= 0:
-                        per_page = 100
-                    raw_items = []
+                # Follow the server-reported page count. If it is absent, continue
+                # until the reported total is collected or Mealie returns an empty page.
+                page_number = 2
+                while page_number <= 10000:
+                    if reported_pages > 0 and page_number > reported_pages:
+                        break
+                    if reported_pages <= 0 and expected_total > 0 and len(raw_items) >= expected_total:
+                        break
                     list_params = dict(params)
-                    list_params["perPage"] = per_page
-                    page_number = 1
-                    while len(raw_items) < expected_total and page_number <= 10000:
-                        list_params["page"] = page_number
-                        page_payload = await _async_get_json(client, "api/recipes", list_params)
-                        page_items = page_payload.get("items", [])
-                        if not page_items:
-                            break
-                        raw_items.extend(page_items)
-                        page_number += 1
+                    list_params["page"] = page_number
+                    list_params["perPage"] = actual_per_page
+                    page_payload = await _async_get_json(client, "api/recipes", list_params)
+                    page_items = page_payload.get("items", [])
+                    if not page_items:
+                        break
+                    raw_items.extend(page_items)
+                    page_number += 1
 
                 candidates: list[tuple[dict[str, Any], str, str | None]] = []
                 for raw_item in raw_items:
