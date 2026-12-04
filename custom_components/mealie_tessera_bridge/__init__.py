@@ -615,7 +615,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             vol.Optional("page", default=1): vol.All(int, vol.Range(min=1, max=10000)),
             vol.Optional("search", default=""): str,
             vol.Optional("category", default=""): str,
-            vol.Optional("exclude_categories", default=[]): vol.All([str], vol.Length(max=16)),
+            vol.Optional("exclude_categories", default=[]): vol.All(list, vol.Length(max=16)),
         }),
         supports_response=response,
     )
