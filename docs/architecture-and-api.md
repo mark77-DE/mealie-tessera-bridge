@@ -106,6 +106,8 @@ Die Bridge liest die strukturierten Zutaten aus Mealie. Bei Angabe von `servings
 
 Die Bridge legt eine echte Home-Assistant-Switch-Entität mit dem Namen **Kochmodus** an. Ihr Zustand wird in Home Assistant verwaltet und über `RestoreEntity` nach einem Neustart wiederhergestellt (Standard bei erstmaliger Einrichtung: AUS). Tessera kann den Zustand über die Switch-Domain lesen und mit `switch.turn_on` bzw. `switch.turn_off` ändern. Home-Assistant-Automationen können dieselbe Entität verwenden, etwa zum automatischen Ausschalten nach einer Stunde oder zu einer festen Uhrzeit.
 
+**Wichtig: Der Schalter bewirkt für sich allein noch keine automatische Display-Steuerung.** Ohne eine selbst eingerichtete Home-Assistant-Automation ist er lediglich ein manuell schaltbarer, persistenter Zustand. Er startet keinen Timer und unterdrückt weder Bildschirmschoner noch Navigation oder den Wechsel zur Startansicht. Erst eine Automation legt fest, was beim Einschalten, Ausschalten oder nach einer bestimmten Zeit passieren soll. Der Schalter stellt dafür den gemeinsamen Zustand bereit; Tessera zeigt diesen Zustand an und kann ihn ändern.
+
 Damit der Schalter in der Rezept-Detailansicht funktioniert, muss die Entität explizit dem Plugin-Tile zugeordnet werden. Dass der Schalter unter dem Bridge-Gerät in Home Assistant → Einstellungen → Geräte & Dienste → Mealie Tessera Bridge → Steuerung sichtbar ist, reicht allein nicht aus.
 
 1. In der Tessera-App den Layout-Editor öffnen.
