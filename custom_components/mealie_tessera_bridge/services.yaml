@@ -24,6 +24,12 @@ get_recipes:
       required: false
       selector:
         text:
+    exclude_categories:
+      name: Excluded categories
+      description: Optional list of category names to exclude before pagination.
+      required: false
+      selector:
+        object:
 get_categories:
   name: Get categories
   description: Return the current recipe categories from Mealie.
