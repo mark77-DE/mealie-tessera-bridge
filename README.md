@@ -13,7 +13,7 @@ Tessera does **not** connect to Mealie directly. There is no Mealie URL, IP addr
 - Supports search and category filters on recipe lists.
 - Supports multiple excluded category names; filtering happens before pagination and total counts are calculated from the filtered list.
 - Validates the optional exclusion field as a list (including an empty default list), so normal recipe requests remain unaffected when no exclusions are configured.
-- Returns the dynamic category list.
+- Returns only categories that are not excluded and have at least one visible recipe (including the `show_tessera` visibility rule).
 - Fetches every ingredient and instruction step in compact sequential chunks.
 - Recalculates parsed ingredient quantities for a requested serving count without modifying the saved Mealie recipe.
 - Leaves ingredients without a usable parsed quantity and unit or food as their original text.
@@ -63,7 +63,7 @@ If the entity is selected but the display still says **HA fehlt**, check that th
 | Service | Fields | Purpose |
 |---|---|---|
 | `mealie_tessera_bridge.get_recipes` | `page`, optional `search`, optional `category`, optional `exclude_categories` (list of names) | One page of four recipe summaries; exclusions are applied before pagination |
-| `mealie_tessera_bridge.get_categories` | optional `exclude_categories` (list of names) | Dynamic category list without the excluded categories |
+| `mealie_tessera_bridge.get_categories` | optional `exclude_categories` (list of names) | Dynamic category list containing only non-excluded categories with at least one visible recipe |
 | `mealie_tessera_bridge.get_recipe` | `slug`, optional `chunk`, optional `servings` | Compact details for one recipe, optionally scaled to the requested servings |
 
 The Tessera manifest declares these services under `permissions.ha_commands`. The app mediates each request through Home Assistant; the plugin has no network access to Mealie.
