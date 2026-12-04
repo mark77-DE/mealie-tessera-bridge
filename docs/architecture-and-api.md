@@ -118,6 +118,26 @@ Der konkrete Entity-ID-Text wird von Home Assistant aus dem Config-Entry erzeugt
 
 Wenn die Entität zugewiesen ist, liest Tessera deren Zustand. Eine Änderung durch eine HA-Automation wird über die Entity-Aktualisierung an das Plugin weitergereicht. Ein Tap auf den Toggle ruft `switch.turn_on` bzw. `switch.turn_off` für genau diese Entität auf. Der lokale UI-Zustand wird nicht unabhängig gespeichert.
 
+### Beispielautomation: Kochmodus nach einer Stunde ausschalten
+
+Die Entity-ID muss in der Automation durch die in deiner Home-Assistant-Installation angezeigte ID ersetzt werden:
+
+```yaml
+alias: Kochmodus nach einer Stunde ausschalten
+triggers:
+  - trigger: state
+    entity_id: switch.mealie_tessera_bridge_kochmodus
+    to: "on"
+    for: "01:00:00"
+actions:
+  - action: switch.turn_off
+    target:
+      entity_id: switch.mealie_tessera_bridge_kochmodus
+mode: restart
+```
+
+Alternativ kann eine zeitgesteuerte Automation den Schalter jeden Tag zu einer festen Uhrzeit ausschalten. Beide Varianten ändern dieselbe HA-Entität; Tessera übernimmt den neuen Zustand automatisch.
+
 ## Tessera-Berechtigungen
 
 Das Plugin deklariert ausschließlich diese HA-Kommandos:
