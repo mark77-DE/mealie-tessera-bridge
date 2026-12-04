@@ -116,7 +116,7 @@ Das Plugin deklariert ausschließlich diese HA-Kommandos:
 - `call_service:mealie_tessera_bridge.get_categories`
 - `call_service:mealie_tessera_bridge.get_recipe`
 - `switch.turn_on` und `switch.turn_off` für den Kochmodus
-- Lesezugriff auf die ausgewählte Switch-Entität
+- Der Tile-Manifest-Eintrag `domains: [switch]` bindet den Zustand der ausgewählten Switch-Entität
 
 Es gibt keine `permissions.network`, keine Fetch-URLs und keine API-Token-Inputs. Tessera nutzt die native Home-Assistant-Verbindung der App. Die App begrenzt Command-Antworten; deshalb bleiben Rezeptlisten bei vier Einträgen pro Aufruf und die Detailantworten kompakt.
 
