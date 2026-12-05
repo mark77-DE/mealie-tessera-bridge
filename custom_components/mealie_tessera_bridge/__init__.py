@@ -121,7 +121,7 @@ def _instruction_duration_seconds(entry: Any, text: str) -> int:
     # accepted for German recipes (e.g. 1,5 Stunden).
     match = re.search(
         r"(?<![\w])(?P<amount>\d+(?:[.,]\d+)?)\s*"
-        r"(?P<unit>sekunden?|sek\.?|secs?|s|minuten?|min\.?|mins?|
+        r"(?P<unit>sekunden?|sek\.?|secs?|s|minuten?|min\.?|mins?|"
         r"stunden?|std\.?|hrs?|h)(?![\w])",
         text,
         flags=re.IGNORECASE,
