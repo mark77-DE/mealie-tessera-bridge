@@ -108,6 +108,37 @@ def _duration_seconds(mapping: dict[str, Any], *names: str) -> int:
     return 0
 
 
+def _instruction_duration_seconds(entry: Any, text: str) -> int:
+    """Read a structured Mealie step duration, then fall back to its text."""
+    if isinstance(entry, dict):
+        seconds = _duration_seconds(
+            entry, "duration_seconds", "durationSeconds", "duration"
+        )
+        if seconds > 0:
+            return seconds
+
+    # Use the first explicit duration in the step. Decimal comma notation is
+    # accepted for German recipes (e.g. 1,5 Stunden).
+    match = re.search(
+        r"(?<![\\w])(?P<amount>\\d+(?:[.,]\\d+)?)\\s*"
+        r"(?P<unit>sekunden?|sek\\.?|secs?|s|minuten?|min\\.?|mins?|"
+        r"stunden?|std\\.?|hrs?|h)\\b",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if not match:
+        return 0
+    amount = float(match.group("amount").replace(",", "."))
+    unit = match.group("unit").casefold()
+    if unit.startswith(("sek", "sec")) or unit == "s":
+        multiplier = 1
+    elif unit.startswith(("min",)) or unit in {"m"}:
+        multiplier = 60
+    else:
+        multiplier = 3600
+    return max(0, int(round(amount * multiplier)))
+
+
 def _prep_seconds(item: dict[str, Any]) -> int:
     """Extract Mealie preparation time, with fallback for ISO duration fields."""
     return _duration_seconds(
@@ -195,7 +226,8 @@ def _ingredient_display(entry: Any, factor: float) -> str:
 
 
 def _append_fragments(
-    fragments: list[dict[str, Any]], kind: str, index: int, value: str
+    fragments: list[dict[str, Any]], kind: str, index: int, value: str,
+    duration_seconds: int = 0,
 ) -> None:
     """Append one text entry as UTF-8-safe Tessera fragments."""
     if not value:
@@ -207,6 +239,7 @@ def _append_fragments(
             "index": index,
             "text": piece,
             "last": part_index == len(pieces) - 1,
+            "duration_seconds": duration_seconds if part_index == len(pieces) - 1 else 0,
         })
 
 
@@ -729,7 +762,10 @@ async def _async_get_recipe(
             _append_fragments(fragments, "h", index, title)
         value = _text(entry)
         if value:
-            _append_fragments(fragments, "s", index, value)
+            duration_seconds = _instruction_duration_seconds(entry, value)
+            _append_fragments(
+                fragments, "s", index, value, duration_seconds=duration_seconds
+            )
 
     # 16 short fragments stay comfortably below Tessera's ~3 KB answer limit.
     page_size = 16
