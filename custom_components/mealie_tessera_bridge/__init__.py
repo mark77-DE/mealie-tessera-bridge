@@ -25,6 +25,7 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 
 from .const import (
     CONF_MEALIE_ENTRY,
@@ -33,6 +34,7 @@ from .const import (
     SERVICE_GET_CATEGORIES,
     SERVICE_GET_RECIPE,
     SERVICE_GET_RECIPES,
+    SERVICE_START_ALEXA_TIMER,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -106,6 +108,37 @@ def _duration_seconds(mapping: dict[str, Any], *names: str) -> int:
         hours, minutes, seconds = (int(part) for part in clock.groups())
         return hours * 3600 + minutes * 60 + seconds
     return 0
+
+
+def _instruction_duration_seconds(entry: Any, text: str) -> int:
+    """Read a structured Mealie step duration, then fall back to its text."""
+    if isinstance(entry, dict):
+        seconds = _duration_seconds(
+            entry, "duration_seconds", "durationSeconds", "duration"
+        )
+        if seconds > 0:
+            return seconds
+
+    # Use the first explicit duration in the step. Decimal comma notation is
+    # accepted for German recipes (e.g. 1,5 Stunden).
+    match = re.search(
+        r"(?<![\w])(?P<amount>\d+(?:[.,]\d+)?)\s*"
+        r"(?P<unit>sekunden?|sek\.?|secs?|seconds?|s|minuten?|min\.?|mins?|minutes?|"
+        r"stunden?|std\.?|hrs?|hours?|h)(?![\w])",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if not match:
+        return 0
+    amount = float(match.group("amount").replace(",", "."))
+    unit = match.group("unit").casefold()
+    if unit.startswith(("sek", "sec")) or unit == "s":
+        multiplier = 1
+    elif unit.startswith(("min",)) or unit in {"m"}:
+        multiplier = 60
+    else:
+        multiplier = 3600
+    return max(0, int(round(amount * multiplier)))
 
 
 def _prep_seconds(item: dict[str, Any]) -> int:
@@ -195,7 +228,8 @@ def _ingredient_display(entry: Any, factor: float) -> str:
 
 
 def _append_fragments(
-    fragments: list[dict[str, Any]], kind: str, index: int, value: str
+    fragments: list[dict[str, Any]], kind: str, index: int, value: str,
+    duration_seconds: int = 0,
 ) -> None:
     """Append one text entry as UTF-8-safe Tessera fragments."""
     if not value:
@@ -207,6 +241,7 @@ def _append_fragments(
             "index": index,
             "text": piece,
             "last": part_index == len(pieces) - 1,
+            "duration_seconds": duration_seconds if part_index == len(pieces) - 1 else 0,
         })
 
 
@@ -729,7 +764,10 @@ async def _async_get_recipe(
             _append_fragments(fragments, "h", index, title)
         value = _text(entry)
         if value:
-            _append_fragments(fragments, "s", index, value)
+            duration_seconds = _instruction_duration_seconds(entry, value)
+            _append_fragments(
+                fragments, "s", index, value, duration_seconds=duration_seconds
+            )
 
     # 16 short fragments stay comfortably below Tessera's ~3 KB answer limit.
     page_size = 16
@@ -790,6 +828,33 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             _LOGGER.warning("Mealie detail request failed: %s", err)
             raise HomeAssistantError("Could not retrieve the recipe from Mealie") from err
 
+    async def start_alexa_timer(call: ServiceCall) -> None:
+        """Resolve the selected Alexa media player to its device ID and start a timer."""
+        entity_id = str(call.data.get("entity_id", "")).strip()
+        text_command = str(call.data.get("text_command", "")).strip()
+        if not entity_id or not text_command:
+            raise HomeAssistantError("An Alexa speaker and timer command are required")
+
+        entity = er.async_get(hass).async_get(entity_id)
+        if entity is None or entity.platform != "alexa_devices":
+            raise HomeAssistantError(
+                f"{entity_id} is not an entity provided by the Alexa Devices integration"
+            )
+        if not entity.device_id:
+            raise HomeAssistantError(
+                f"The Alexa speaker entity {entity_id} has no linked Home Assistant device"
+            )
+        if not hass.services.has_service("alexa_devices", "send_text_command"):
+            raise HomeAssistantError("The Alexa Devices action is not available")
+
+        await hass.services.async_call(
+            "alexa_devices",
+            "send_text_command",
+            {"device_id": entity.device_id, "text_command": text_command},
+            blocking=True,
+        )
+        _LOGGER.info("Started Alexa timer through %s: %s", entity_id, text_command)
+
     response = SupportsResponse.ONLY
     hass.services.async_register(
         DOMAIN, SERVICE_GET_RECIPES, get_recipes,
@@ -817,6 +882,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         }),
         supports_response=response,
     )
+    hass.services.async_register(
+        DOMAIN, SERVICE_START_ALEXA_TIMER, start_alexa_timer,
+        schema=vol.Schema({
+            vol.Required("entity_id"): str,
+            vol.Required("text_command"): str,
+        }),
+    )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
@@ -825,6 +897,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload platforms and unregister services."""
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
-    for service in (SERVICE_GET_RECIPES, SERVICE_GET_CATEGORIES, SERVICE_GET_RECIPE):
+    for service in (SERVICE_GET_RECIPES, SERVICE_GET_CATEGORIES, SERVICE_GET_RECIPE, SERVICE_START_ALEXA_TIMER):
         hass.services.async_remove(DOMAIN, service)
     return True

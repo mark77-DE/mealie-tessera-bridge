@@ -2,7 +2,7 @@ name: Validate Home Assistant integration
 
 on:
   push:
-    branches: [main, native-ha-services]
+    branches: [main, native-ha-services, tessera-mealie-timer]
     paths:
       - "custom_components/**"
       - ".github/workflows/validate.yml"
