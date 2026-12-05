@@ -66,8 +66,9 @@ If the entity is selected but the display still says **HA fehlt**, check that th
 | `mealie_tessera_bridge.get_recipes` | `page`, optional `search`, optional `category`, optional `exclude_categories` (list of names) | One page of four recipe summaries; exclusions are applied before pagination |
 | `mealie_tessera_bridge.get_categories` | optional `exclude_categories` (list of names) | Dynamic category list containing only non-excluded categories with at least one visible recipe |
 | `mealie_tessera_bridge.get_recipe` | `slug`, optional `chunk`, optional `servings` | Compact details for one recipe, optionally scaled to the requested servings |
+| `mealie_tessera_bridge.start_alexa_timer` | target `entity_id` (an Alexa Devices media player), `text_command` | Resolves the selected Echo's device ID and calls `alexa_devices.send_text_command` |
 
-The Tessera manifest declares these services under `permissions.ha_commands`. The app mediates each request through Home Assistant; the plugin has no network access to Mealie.
+The recipe response services are declared under `permissions.ha_commands`. The timer is a normal Home Assistant action declared under `permissions.home_assistant_actions`; the bridge resolves the selected Alexa media-player entity to its device ID. The plugin has no network access to Mealie.
 
 ## Development
 
