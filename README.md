@@ -15,6 +15,7 @@ Tessera does **not** connect to Mealie directly. There is no Mealie URL, IP addr
 - Validates the optional exclusion field as a list (including an empty default list), so normal recipe requests remain unaffected when no exclusions are configured.
 - Returns only categories that are not excluded and have at least one visible recipe (including the `show_tessera` visibility rule).
 - Fetches every ingredient and instruction step in compact sequential chunks.
+- Includes per-step timer durations from Mealie's structured duration fields, with a German/English text fallback when no structured duration is available.
 - Recalculates parsed ingredient quantities for a requested serving count without modifying the saved Mealie recipe.
 - Leaves ingredients without a usable parsed quantity and unit or food as their original text.
 - Splits long text into UTF-8-safe fragments to respect Tessera's 48-byte text-field limit.
