@@ -122,7 +122,7 @@ def _instruction_duration_seconds(entry: Any, text: str) -> int:
     match = re.search(
         r"(?<![\\w])(?P<amount>\\d+(?:[.,]\\d+)?)\\s*"
         r"(?P<unit>sekunden?|sek\\.?|secs?|s|minuten?|min\\.?|mins?|"
-        r"stunden?|std\\.?|hrs?|h)\\b",
+        r"stunden?|std\\.?|hrs?|h)(?![\\w])",
         text,
         flags=re.IGNORECASE,
     )
