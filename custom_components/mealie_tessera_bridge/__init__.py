@@ -25,6 +25,7 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 
 from .const import (
     CONF_MEALIE_ENTRY,
@@ -33,6 +34,7 @@ from .const import (
     SERVICE_GET_CATEGORIES,
     SERVICE_GET_RECIPE,
     SERVICE_GET_RECIPES,
+    SERVICE_START_ALEXA_TIMER,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -826,6 +828,33 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             _LOGGER.warning("Mealie detail request failed: %s", err)
             raise HomeAssistantError("Could not retrieve the recipe from Mealie") from err
 
+    async def start_alexa_timer(call: ServiceCall) -> None:
+        """Resolve the selected Alexa media player to its device ID and start a timer."""
+        entity_id = str(call.data.get("entity_id", "")).strip()
+        text_command = str(call.data.get("text_command", "")).strip()
+        if not entity_id or not text_command:
+            raise HomeAssistantError("An Alexa speaker and timer command are required")
+
+        entity = er.async_get(hass).async_get(entity_id)
+        if entity is None or entity.platform != "alexa_devices":
+            raise HomeAssistantError(
+                f"{entity_id} is not an entity provided by the Alexa Devices integration"
+            )
+        if not entity.device_id:
+            raise HomeAssistantError(
+                f"The Alexa speaker entity {entity_id} has no linked Home Assistant device"
+            )
+        if not hass.services.has_service("alexa_devices", "send_text_command"):
+            raise HomeAssistantError("The Alexa Devices action is not available")
+
+        await hass.services.async_call(
+            "alexa_devices",
+            "send_text_command",
+            {"device_id": entity.device_id, "text_command": text_command},
+            blocking=True,
+        )
+        _LOGGER.info("Started Alexa timer through %s: %s", entity_id, text_command)
+
     response = SupportsResponse.ONLY
     hass.services.async_register(
         DOMAIN, SERVICE_GET_RECIPES, get_recipes,
@@ -853,6 +882,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         }),
         supports_response=response,
     )
+    hass.services.async_register(
+        DOMAIN, SERVICE_START_ALEXA_TIMER, start_alexa_timer,
+        schema=vol.Schema({
+            vol.Required("entity_id"): str,
+            vol.Required("text_command"): str,
+        }),
+    )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
@@ -861,6 +897,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload platforms and unregister services."""
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
-    for service in (SERVICE_GET_RECIPES, SERVICE_GET_CATEGORIES, SERVICE_GET_RECIPE):
+    for service in (SERVICE_GET_RECIPES, SERVICE_GET_CATEGORIES, SERVICE_GET_RECIPE, SERVICE_START_ALEXA_TIMER):
         hass.services.async_remove(DOMAIN, service)
     return True
